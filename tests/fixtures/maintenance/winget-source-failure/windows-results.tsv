@@ -1,0 +1,2 @@
+WARN	Windows	WinGet sources	exit 23; log: logs/windows-winget-source.log
+OK	Windows	WinGet packages	no packages to upgrade

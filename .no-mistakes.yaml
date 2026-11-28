@@ -1,0 +1,52 @@
+# Native No Mistakes delivery policy for Dotfiles.
+# Code-executing fields remain trusted-default-branch only.
+# cursor requires acpx + cursor-agent (ACP alias: cursor-agent acp).
+# Do not enable disable_project_settings with cursor: upstream refuses
+# unverified ACP aliases when that boundary is on.
+agent:
+  - cursor
+
+allow_repo_commands: false
+
+commands:
+  test: "nix develop --command make test-pkc"
+  lint: "nix develop --command bash -lc 'make bats-docs && make agent-validate-changed'"
+
+ignore_patterns:
+  - "nix/pkgs/axi/acpx/package-lock.json"
+
+document:
+  instructions: |
+    Keep README.md and docs/ aligned with the operator workflow. Preserve
+    historical ADRs and release notes, but do not restore DevX/DIL as an active
+    delivery path. Human merge authority must remain explicit.
+
+review:
+  path_instructions:
+    - path: "nix/**"
+      instructions: |
+        Nix/Home Manager owns package presence and ownership invariants. Do not
+        duplicate invariants already covered by the authoritative Nix gate in
+        test-pkc or workflows.
+    - path: "tests/python/test_pkc_toolchain.py"
+      instructions: |
+        Keep test-pkc light, deterministic, and portable. Do not introduce Home
+        Manager or Nix evaluation to duplicate Nix-gate invariants.
+    - path: "docs/**"
+      instructions: |
+        Purely documentary changes need no new coverage unless they reveal a
+        genuinely missing functional invariant.
+
+protected_paths:
+  - "secrets.sops.yaml"
+  - "*.sops.yaml"
+
+auto_fix:
+  review: 1
+
+pr:
+  base_branch: main
+
+providers:
+  github:
+    draft_pull_requests: false

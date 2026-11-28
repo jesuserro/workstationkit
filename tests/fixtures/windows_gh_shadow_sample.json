@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "generated_at_utc": "2026-10-17T10:00:00Z",
+  "tool": "gh",
+  "platform": "windows",
+  "commands": [
+    {
+      "source": "C:\\Program Files\\GitHub CLI\\gh.exe",
+      "command_type": "Application",
+      "meta": {
+        "path": "C:\\Program Files\\GitHub CLI\\gh.exe",
+        "file_version": "2.81.0 (2025-10-01)",
+        "product_version": "2.81.0",
+        "length": 55950840,
+        "last_write_utc": "2025-10-01T18:15:02.0000000Z",
+        "signature_status": "Valid",
+        "signer": "CN=\"GitHub, Inc.\", O=\"GitHub, Inc.\", L=San Francisco, S=California, C=US"
+      }
+    },
+    {
+      "source": "C:\\Program Files (x86)\\GitHub CLI\\gh.exe",
+      "command_type": "Application",
+      "meta": {
+        "path": "C:\\Program Files (x86)\\GitHub CLI\\gh.exe",
+        "file_version": "2.102.0 (2026-09-30)",
+        "product_version": "2.102.0",
+        "length": 40239928,
+        "last_write_utc": "2026-09-30T00:35:36.0000000Z",
+        "signature_status": "Valid",
+        "signer": "CN=\"GitHub, Inc.\", O=\"GitHub, Inc.\", L=San Francisco, S=California, C=US"
+      }
+    }
+  ],
+  "resolved": {
+    "source": "C:\\Program Files\\GitHub CLI\\gh.exe",
+    "version": "gh version 2.81.0 (2025-10-01)"
+  },
+  "preferred_by_file_version": {
+    "path": "C:\\Program Files (x86)\\GitHub CLI\\gh.exe",
+    "file_version": "2.102.0 (2026-09-30)",
+    "product_version": "2.102.0",
+    "length": 40239928,
+    "last_write_utc": "2026-09-30T00:35:36.0000000Z",
+    "signature_status": "Valid",
+    "signer": "CN=\"GitHub, Inc.\", O=\"GitHub, Inc.\", L=San Francisco, S=California, C=US"
+  },
+  "registry": [
+    {
+      "display_name": "GitHub CLI",
+      "display_version": "2.81.0",
+      "publisher": "GitHub, Inc.",
+      "install_location": "",
+      "uninstall_string": "MsiExec.exe /X{18A7303D-8274-4EFE-9181-F91CDB287366}",
+      "install_source": "C:\\Users\\example\\AppData\\Local\\Temp\\WinGet\\GitHub.cli.2.81.0\\",
+      "local_package": "",
+      "product_code": "{18A7303D-8274-4EFE-9181-F91CDB287366}",
+      "registry_hive": "HKLM\\Uninstall\\{18A7303D-8274-4EFE-9181-F91CDB287366}"
+    },
+    {
+      "display_name": "GitHub CLI",
+      "display_version": "2.102.0",
+      "publisher": "GitHub, Inc.",
+      "install_location": "",
+      "uninstall_string": "MsiExec.exe /X{AF76F256-849B-41A9-AFED-22791CC1F282}",
+      "install_source": "C:\\Users\\example\\AppData\\Local\\Temp\\WinGet\\GitHub.cli.2.102.0\\",
+      "local_package": "",
+      "product_code": "{AF76F256-849B-41A9-AFED-22791CC1F282}",
+      "registry_hive": "HKLM\\WOW6432Node\\Uninstall\\{AF76F256-849B-41A9-AFED-22791CC1F282}"
+    }
+  ],
+  "winget_lines": [
+    "GitHub CLI GitHub.cli 2.102.0 winget",
+    "GitHub CLI GitHub.cli 2.81.0  winget"
+  ],
+  "path_scope": {
+    "user": [],
+    "machine": [
+      "C:\\Program Files\\GitHub CLI\\",
+      "C:\\Program Files (x86)\\GitHub CLI\\"
+    ],
+    "process": [
+      "C:\\Program Files\\GitHub CLI\\",
+      "C:\\Program Files (x86)\\GitHub CLI\\"
+    ]
+  },
+  "powershell": {
+    "uninstall_records": [
+      {
+        "display_name": "PowerShell 7-x64",
+        "display_version": "7.6.7.0",
+        "uninstall_string": "MsiExec.exe /X{B6950B97-25F0-4EB3-9FC8-DB5D085645DE}",
+        "install_location": "",
+        "product_code": "{B6950B97-25F0-4EB3-9FC8-DB5D085645DE}"
+      },
+      {
+        "display_name": "PowerShell 7.5.3.0-x64",
+        "display_version": "7.5.3.0",
+        "uninstall_string": "\"C:\\ProgramData\\Package Cache\\{1285c164-e6ee-4760-9700-53b6d5151739}\\PowerShell-7.5.3-win-x64.exe\"  /uninstall",
+        "install_location": "",
+        "product_code": "{1285c164-e6ee-4760-9700-53b6d5151739}"
+      }
+    ],
+    "active": {
+      "path": "C:\\Program Files\\PowerShell\\7\\pwsh.exe",
+      "product_version": "7.6.7",
+      "file_version": "7.6.7.0",
+      "signature_status": "Valid",
+      "signer": "CN=Microsoft Corporation"
+    }
+  },
+  "notes": [
+    "Read-only diagnostic. Does not uninstall, elevate, reboot, or edit PATH."
+  ]
+}

@@ -1,0 +1,4 @@
+OUT	Fetching package indexes
+ERR	E: repository temporarily unavailable
+EVENT	FAIL	APT package index		unknown/not verified	apt-get update exit=42
+EXIT	42

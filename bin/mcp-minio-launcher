@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# MinIO MCP launcher. Credentials are read from sops-nix files, never sourced
+# as shell code.
+
+set -euo pipefail
+
+secrets_root="${XDG_CONFIG_HOME:-$HOME/.config}/sops-nix/secrets/mcp"
+
+if [[ -z "${MINIO_ACCESS_KEY:-}" && -r "${secrets_root}/minio_access_key" ]]; then
+	MINIO_ACCESS_KEY="$(<"${secrets_root}/minio_access_key")"
+fi
+if [[ -z "${MINIO_SECRET_KEY:-}" && -r "${secrets_root}/minio_secret_key" ]]; then
+	MINIO_SECRET_KEY="$(<"${secrets_root}/minio_secret_key")"
+fi
+
+if [[ -z "${MINIO_ACCESS_KEY:-}" || -z "${MINIO_SECRET_KEY:-}" ]]; then
+	echo "mcp-minio-launcher: credentials are unavailable; configure encrypted values and activate Home Manager." >&2
+	exit 2
+fi
+
+export MINIO_ACCESS_KEY MINIO_SECRET_KEY
+export MINIO_ENDPOINT="${MINIO_ENDPOINT:-http://localhost:9000}"
+export MINIO_SECURE="${MINIO_SECURE:-false}"
+export MINIO_REGION="${MINIO_REGION:-us-east-1}"
+
+# Canonical root: WORKSTATIONKIT_ROOT; legacy DOTFILES_* consumers keep working; before the
+# checkout move the previous ~/dotfiles location is used (docs/WORKSTATION_CUTOVER.md).
+workstation_root="${WORKSTATIONKIT_ROOT:-${DOTFILES_ROOT:-${DOTFILES_DIR:-$HOME/workstationkit}}}"
+[[ -d "$workstation_root" ]] || workstation_root="$HOME/dotfiles"
+
+exec "${HOME}/.local/bin/mcp-python-launcher" \
+	"${workstation_root}/ai/runtime/mcp/servers/minio/server.py"

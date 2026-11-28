@@ -1,0 +1,2 @@
+package_id	package_name	version_before	version_target	version_after	status	exit_code	duration_seconds	log_path	message
+Anysphere.Cursor	Cursor	3.24.18	3.25.0	3.25.0	OK	0	2	logs/cursor.log	updated successfully

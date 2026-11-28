@@ -1,0 +1,69 @@
+# Project operations contract for the user's dotfiles/devxkit tooling.
+# This is not Python packaging configuration.
+# Python/uv configuration belongs in pyproject.toml.
+# Do not store secrets, DSNs, passwords, or tokens here.
+
+[project]
+name = "example-project"
+# Optional hint for context pack summaries (python, data, etc.).
+type = "python"
+
+# ---------------------------------------------------------------------------
+# Optional database documentation (PostgreSQL read-only snapshot)
+# Omit the entire [db] table if you do not use `devxkit db snapshot`.
+# ---------------------------------------------------------------------------
+[db]
+engine = "postgresql"
+# Name of the environment variable that holds the DSN (value must NOT appear here).
+url_env = "DATABASE_URL"
+schemas = ["public"]
+exclude_schemas = ["pg_catalog", "information_schema"]
+# Versionable DB docs when you explicitly run `devxkit db snapshot`.
+docs_output_dir = "docs/db"
+
+[db.snapshot.outputs]
+# Set issues = false to omit issues.md from docs/db/ output.
+issues = true
+
+# ---------------------------------------------------------------------------
+# Optional agent context pack (static inspection; no code execution)
+# ---------------------------------------------------------------------------
+[context]
+output_dir = ".agents/context"
+include_structure = true
+include_db = true
+include_python = true
+include_tests = true
+include_make = true
+include_config = true
+include_fastapi = true
+include_docker = true
+
+[context.structure]
+max_depth = 4
+max_entries = 800
+# collapsed_dirs defaults to [".agents/skills"] in devxkit (directory shown, contents omitted)
+exclude = [
+  ".git",
+  ".venv",
+  "__pycache__",
+  "node_modules",
+  ".agents/context",
+]
+
+# Optional explicit command declarations for agents (validated statically; never executed).
+# [commands]
+# safe = [
+#   "make test-ci",
+#   "ruff check .",
+# ]
+# human_only = [
+#   "make install",
+# ]
+# notes = [
+#   "Run tests before opening a PR.",
+# ]
+
+# Optional extra roots for non-delivery skill discovery.
+# [devxkit.skills]
+# paths = [".agents/skills-extra"]

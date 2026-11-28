@@ -1,0 +1,9 @@
+schema_version: 1
+platform: ubuntu
+manager: apt
+packages:
+  - package: bubblewrap
+    command: bwrap
+    required: true
+    capability: sandbox
+    note: Host sandbox primitive used by coding agents; it must exist outside Home Manager.

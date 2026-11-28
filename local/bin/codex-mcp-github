@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+token="${GITHUB_PERSONAL_ACCESS_TOKEN:-${GITHUB_TOKEN:-}}"
+secret_file="${XDG_CONFIG_HOME:-$HOME/.config}/sops-nix/secrets/mcp/github_personal_access_token"
+if [[ -z "$token" && -r "$secret_file" ]]; then
+	token="$(<"$secret_file")"
+fi
+
+if [[ -z "$token" ]]; then
+	echo "codex-mcp-github: missing GITHUB_PERSONAL_ACCESS_TOKEN (or GITHUB_TOKEN)." >&2
+	echo "                  Activate Home Manager after configuring the Age identity." >&2
+	exit 2
+fi
+
+export GITHUB_PERSONAL_ACCESS_TOKEN="$token"
+export PATH="${HOME}/.nix-profile/bin:/etc/profiles/per-user/${USER:-$(id -un)}/bin:${HOME}/.local/bin:/usr/local/bin:/usr/bin:/bin${PATH:+:${PATH}}"
+
+exec npx -y @modelcontextprotocol/server-github

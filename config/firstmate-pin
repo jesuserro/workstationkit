@@ -1,0 +1,11 @@
+# FirstMate distro pin for PKC Wave 3 (frozen compatibility).
+# Upstream: kunchenguid/firstmate — no stable release tags; pin an exact commit.
+# The cloned repo is the distro; Dotfiles must not vendor FirstMate sources.
+# PIN-FROZEN: manual maintenance reports FROZEN and does not probe or promote.
+#
+# Visible inbox mid-cycle wake (WorkstationKit compatibility review / firstmate#5967) is still
+# open on this SHA. Audited 2026-10-20: candidate PR firstmate#5981 remains
+# OPEN/unmerged — do not pin a fork tip. Bump only after a fix lands on
+# kunchenguid/firstmate main, then reconcile.
+REPO=https://github.com/kunchenguid/firstmate.git
+SHA=fede6197556c188dd2f451809d17851760d1ef46

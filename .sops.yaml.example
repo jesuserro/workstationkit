@@ -1,0 +1,7 @@
+# Template only. Copy to ~/.config/workstation/.sops.yaml (next to your local
+# encrypted input) and replace the placeholder with YOUR public Age recipient
+# (`age-keygen -y ~/.config/sops/age/keys.txt`). Never commit a real recipient
+# list or an encrypted payload to this public repository.
+creation_rules:
+  - path_regex: secrets\.sops\.yaml$
+    age: age1REPLACE_WITH_YOUR_PUBLIC_RECIPIENT

@@ -1,0 +1,25 @@
+schema_version: 1
+platform: common
+manager: external
+packages:
+  - package: gitnexus
+    command: gitnexus
+    required: false
+    capability: code-intelligence
+    install_method: upstream
+    owner: upstream-installer
+    note: Retained exception because nixpkgs does not package GitNexus.
+  - package: docker
+    command: docker
+    required: false
+    capability: containers
+    install_method: manual
+    owner: host
+    note: Docker Desktop or Docker Engine owns the daemon and WSL integration.
+  - package: azure-cli
+    command: az
+    required: false
+    capability: azure
+    install_method: manual
+    owner: host
+    note: Optional workstation-specific host integration; authentication remains local.

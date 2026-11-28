@@ -1,0 +1,41 @@
+#!/bin/sh
+# Managed `cursor` for home-wsl: open the Windows Cursor IDE from WSL and keep
+# `cursor agent ...` routed to the vendor Cursor Agent CLI.
+#
+# Works from minimal environments (the HOME Desktop Commander systemd tunnel has
+# neither the Windows PATH nor WSL_DISTRO_NAME). Overrides, mainly for tests:
+# CURSOR_WSL_LAUNCHER, CURSOR_CMD_EXE, CURSOR_AGENT_BIN.
+set -eu
+
+agent="${CURSOR_AGENT_BIN:-$HOME/.local/bin/agent}"
+if [ "${1:-}" = "agent" ]; then
+	exec "$agent" "$@"
+fi
+
+launcher="${CURSOR_WSL_LAUNCHER:-}"
+if [ -z "$launcher" ]; then
+	local_appdata="${LOCALAPPDATA:-}"
+	if [ -z "$local_appdata" ]; then
+		# cwd must be a drive path: cmd.exe rejects the UNC \\wsl.localhost cwd.
+		local_appdata=$(cd /mnt/c 2>/dev/null && "${CURSOR_CMD_EXE:-/mnt/c/Windows/System32/cmd.exe}" /c "echo %LOCALAPPDATA%" 2>/dev/null </dev/null | tr -d '\r' || true)
+	fi
+	if [ -n "$local_appdata" ]; then
+		launcher="$(wslpath -u "$local_appdata" 2>/dev/null || true)/Programs/cursor/resources/app/bin/cursor"
+	fi
+fi
+
+if [ -z "$launcher" ] || [ ! -x "$launcher" ]; then
+	echo "cursor: Windows Cursor launcher not found (looked under %LOCALAPPDATA%\\Programs\\cursor)." >&2
+	echo "cursor: install Cursor on Windows, or use 'cursor agent' / 'agent' for the CLI." >&2
+	exit 1
+fi
+
+# The vendor launcher only takes its WSL path when WSL_DISTRO_NAME is set;
+# systemd user services do not inherit it.
+if [ -z "${WSL_DISTRO_NAME:-}" ]; then
+	WSL_DISTRO_NAME=$(wslpath -w / 2>/dev/null | sed -e 's|^\\\\[^\\]*\\||' -e 's|\\.*$||' || true)
+	export WSL_DISTRO_NAME="${WSL_DISTRO_NAME:-Ubuntu}"
+fi
+export PATH="$PATH:/usr/local/bin:/usr/bin:/bin"
+
+exec "$launcher" "$@"

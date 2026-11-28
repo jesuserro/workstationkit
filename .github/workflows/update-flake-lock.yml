@@ -1,0 +1,127 @@
+# Reviewable flake.lock freshness (previous review). PR-only; no auto-merge.
+#
+# Selected flake.lock inputs only → nix-check + derivation-closure forecast → PR.
+# BEFORE/AFTER closures are instantiated (never built) here; both expensive HM
+# builds run once in dispatched test.yml, which adds candidate runtime membership.
+# Does NOT advance nixpkgs-pi or PIN-FROZEN herdr-nix.
+# Treehouse is PIN-FROZEN; its separate updater is manual-only.
+# PRs created by default GITHUB_TOKEN require approval for pull_request runs.
+# GitHub requires approval for bot-created pull_request runs. This workflow
+# evaluates first, then explicitly dispatches full test.yml CI on the PR branch.
+# All PRs receive read-only checks, including external lock-only contributions.
+name: update-flake-lock
+
+on:
+  schedule:
+    # Tuesday and Friday 06:00 UTC
+    - cron: "0 6 * * 2,5"
+  workflow_dispatch:
+
+concurrency:
+  group: update-flake-lock
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lockfile:
+    if: github.repository == 'jesuserro/workstationkit' && github.ref == 'refs/heads/main' && github.event.repository.default_branch == 'main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        with:
+          ref: main
+          persist-credentials: false
+
+      # Match the proven nix-validate runner hygiene: these large preinstalled
+      # components are unused here and otherwise leave too little room for the
+      # cold Home Manager closure on GitHub-hosted runners.
+      - name: Free runner disk space
+        run: |
+          set -euo pipefail
+          df -h
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /usr/local/share/boost \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/share/swift \
+            /usr/local/.ghcup
+          sudo docker system prune -af || true
+          df -h
+
+      - name: Install Determinate Nix
+        uses: DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a  # v3
+        with:
+          github-token: ""
+          diagnostic-endpoint: ""
+
+      - name: Snapshot BEFORE profile evaluations
+        id: versions
+        run: |
+          report_dir="$(mktemp -d "$RUNNER_TEMP/nix-pr-versions.XXXXXX")"
+          echo "directory=$report_dir" >> "$GITHUB_OUTPUT"
+          python3 scripts/nix_pr_versions.py snapshot --output "$report_dir/before.json"
+
+      - name: Update selected flake.lock inputs
+        # Selected-input syntax: do not run bare `nix flake update` (would
+        # advance nixpkgs-pi and tag-pinned flakes).
+        run: nix flake update nixpkgs home-manager nixpkgs-unstable
+
+      # Astral pins have a separate daily owner: update-astral-pins.yml.
+
+      - name: Validate updated lock (nix-check)
+        run: make nix-check
+
+      # Avoid repeating make home-build-all on two cold runners. Required
+      # builds remain in dispatched test.yml along with pkc-acpx-check.
+      - name: Snapshot AFTER and render closure forecast
+        env:
+          REPORT_DIR: ${{ steps.versions.outputs.directory }}
+        run: |
+          python3 scripts/nix_pr_versions.py snapshot --output "$REPORT_DIR/after.json"
+          python3 scripts/nix_pr_versions.py report \
+            --before "$REPORT_DIR/before.json" --after "$REPORT_DIR/after.json" \
+            --flake-check passed --output "$REPORT_DIR/body.md" \
+            --full-output "$REPORT_DIR/full.md"
+
+      # Full report when the PR body had to truncate long closure lists.
+      - name: Upload closure forecast
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: nix-closure-forecast
+          path: ${{ steps.versions.outputs.directory }}/full.md
+          retention-days: 14
+
+      - name: Create pull request
+        id: cpr
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1  # v8
+        with:
+          commit-message: "chore(nix): update routine flake inputs"
+          title: "chore(nix): update routine flake inputs"
+          branch: chore/update-flake-lock
+          add-paths: flake.lock
+          delete-branch: true
+          labels: |
+            dependencies
+            automated
+          body-path: ${{ steps.versions.outputs.directory }}/body.md
+
+      - name: Dispatch full CI for lock PR (no approval gate)
+        if: ${{ steps.cpr.outputs.pull-request-number != '' && (steps.cpr.outputs.pull-request-operation == 'created' || steps.cpr.outputs.pull-request-operation == 'updated') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_BRANCH: ${{ steps.cpr.outputs.pull-request-branch }}
+        run: gh workflow run test.yml --ref "$PR_BRANCH"
+
+      - name: Clean report temporary files
+        if: always() && steps.versions.outputs.directory != ''
+        env:
+          REPORT_DIR: ${{ steps.versions.outputs.directory }}
+        run: rm -rf -- "$REPORT_DIR"

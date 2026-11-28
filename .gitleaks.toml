@@ -1,0 +1,14 @@
+# Extend the default rule set. A config that only defines [allowlist] without
+# useDefault replaces the built-in rules with an empty set and silently finds
+# nothing — keep this extend block.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Generated local GitNexus index cache; not a source-of-truth repo artifact."
+paths = [
+  # Match relative and absolute paths (gitleaks uses absolute File paths when
+  # --source is absolute). Working-tree gates prefer git-visible staging so
+  # ignored caches are not traversed; this remains defense in depth.
+  '''(^|/)\.gitnexus/''',
+]

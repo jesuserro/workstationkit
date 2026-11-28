@@ -1,0 +1,2 @@
+EVENT	RESTART_REQUIRED	WSL	2.7.8	2.7.9	update completed; run wsl --shutdown later if appropriate
+EXIT	0

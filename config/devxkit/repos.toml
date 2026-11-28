@@ -1,0 +1,26 @@
+# Declarative DevXKit repository inventory (DevXKit v0.9.15 schema 1).
+# Materialized by Home Manager on the home-wsl profile ONLY, non-forced:
+# an existing ~/.config/devxkit/repos.toml wins and activation fails closed.
+# Canonical self entry is WorkstationKit at ~/workstationkit (the pre-cutover ~/dotfiles entry of an
+# existing local file keeps working until the human cutover). No office or professional paths: private/professional repositories are listed only in the
+# machine-local ~/.config/devxkit/repos.toml (an existing file always wins). Expected branch/upstream follow each local origin/HEAD.
+# Refresh refuses any other current branch and never switches it.
+schema_version = 1
+
+[[repos]]
+name = "workstationkit"
+path = "~/workstationkit"
+branch = "main"
+upstream = "refs/remotes/origin/main"
+
+[[repos]]
+name = "devxkit"
+path = "~/devxkit"
+branch = "main"
+upstream = "refs/remotes/origin/main"
+
+[[repos]]
+name = "obsigen"
+path = "~/proyectos/obsigen"
+branch = "main"
+upstream = "refs/remotes/origin/main"

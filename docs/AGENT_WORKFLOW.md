@@ -1,0 +1,121 @@
+# WorkstationKit agent workflow
+
+## Contract
+
+Read repository instructions and the relevant project or workflow documentation before acting. Work in the assigned checkout, preserve unrelated changes, and respect the one-owner model in [TOOL_OWNERSHIP.md](TOOL_OWNERSHIP.md).
+For the active DevXKit consumer contract and completed rollout status, follow the [v0.9.15 consumer cutover](runbooks/devxkit-consumer.md). Historical context: the v1.0.74 cutover inventory and the v1.0.75 adoption record; do not edit the upstream checkout, and remove a portable implementation only after verified adoption leaves no residual caller.
+
+Before changing a function, class, or method, run GitNexus upstream impact analysis. Warn before HIGH or CRITICAL edits. If the index is stale, run `make gitnexus-status` and ask before refreshing. Before committing, run GitNexus changed-scope detection. Use the managed CLI when MCP is unavailable; see [shared agent access](GITNEXUS_OPERATIONAL_POLICY.md#shared-agent-access-v1072). Baseline graph evidence is not exact worktree coverage.
+
+## Default implementation: Director → Desktop Commander → Codex CLI
+
+ChatGPT Director delegates through Desktop Commander to Codex CLI in a Codex
+native managed worktree. Record the exact worktree path, branch (or detached
+HEAD), and HEAD in task evidence. Keep one authoritative writer per task;
+preserve the human main checkout and existing Treehouse worktrees.
+
+Direct work requires no Pi, FirstMate, Herdr, Treehouse, Cursor IDE visibility,
+or manual PKC setup. Inspect, implement, run the relevant deterministic checks,
+and return the diff and validation evidence to the Director for audit. Leave
+changes uncommitted when requested; publication and shared-infrastructure
+actions still require task authority. GitHub CI and repository gates still
+apply to subsequent delivery.
+
+FirstMate/Herdr/Treehouse is optional, explicit opt-in for genuinely multi-agent
+or persistent cases. Only that opt-in activates the PKC requirements below;
+missing PKC readiness does not block direct work. Do not add orchestration,
+watchers, or automatic handoff machinery.
+
+Agents must not open Cursor IDE unless the user explicitly requests it.
+Opting into PKC alone does not authorize an IDE launch; this rule takes
+precedence over older visibility procedures, including retained historical
+runbooks. If a workflow requires Cursor visibility, leave that gate unmet
+until an explicitly requested launch is verified.
+
+## Change loop
+
+1. Establish scope and inspect the live tree.
+2. Prefer upstream ownership and remove superseded compatibility paths.
+3. Add deterministic pytest contracts; use Bats only for real shell/WSL behavior.
+4. Run the focused check that owns the changed surface.
+5. Run `make agent-validate-changed` and `git diff --check`.
+6. For workstation ownership changes, also run `make test-pkc` and `make workstation-check`.
+7. Return changes for Director audit or deliver through the requested governed PR pipeline; retain test and CI gates before merge.
+
+Never activate Home Manager during validation. Mutable auth, caches, agent sessions, FirstMate state, and Treehouse leases stay local.
+
+## Optional PKC: FirstMate primary and visibility (fail-closed)
+
+This section applies only after explicit opt-in to FirstMate/Herdr/Treehouse,
+not to the default direct Codex workflow.
+
+- Prefer Pi as the visible FirstMate primary when healthy.
+- Recovery alternate: `pkc-fm-cursor dotfiles` (or
+  `pkc-firstmate-visible --project dotfiles --cursor-auto`) in the **same**
+  visible Herdr pane after a clean `/quit` and lock release. See
+  [OPERATIONS_CHEATSHEET.md](OPERATIONS_CHEATSHEET.md).
+- One authoritative worker per Treehouse/worktree. Do not start a second primary
+  against a held lock; do not invent Dotfiles watchers, daemons, or failover
+  lanes for Codex-quota→Cursor continuation (upstream FirstMate owns that).
+- Pull-based Inbox receipts/replies are acceptable evidence; do not claim
+  spontaneous ChatGPT push callbacks or automatic quota handoff without proof.
+- Read-only health: `pkc-firstmate-health --project <id>` (optional `--task`)
+  before inventing recovery; never kill lock PIDs. Keep human `~/dotfiles`
+  separate from the FM project clone / Treehouse worktree
+  (previous internal record).
+- **Writer Treehouse Cursor IDE gate (explicit IDE request required):** after
+  FirstMate assigns a writer worktree, run `pkc-cursor-worktree` once
+  (launch-at-dispatch) and require
+  `cursor_worktree_verified` for that exact path/branch/HEAD before substantive
+  edits. There is no native FirstMate IDE-open hook; do not invent a watcher.
+  Procedure: the previous internal record.
+
+## Runtime evidence
+
+Before claiming an agent CLI is usable, or that another agent is running or
+finished, use the read-only evidence commands instead of inference:
+[AGENT_RUNTIME_HEALTH.md](AGENT_RUNTIME_HEALTH.md) (`make agent-runtime-health`,
+offline by default; `PROBE=1` is an explicit bounded read) and
+[AGENT_OBSERVABILITY.md](AGENT_OBSERVABILITY.md) (`agent-status`, `agent-tail`).
+Quick guide: [OPERATIONS_CHEATSHEET.md](OPERATIONS_CHEATSHEET.md#agent-runtime-evidence).
+These read-only commands never call a model, log in, refresh tokens or infer success. Explicit `RENEW=1` or the human-invoked maintenance run alone can authorize bounded native Vercel/Neon renewal. A HOLD or `UNKNOWN` stays visible.
+
+## Repository map
+
+Use [AI_REPO_MAP.md](AI_REPO_MAP.md) for intentional zones. The project intentionally has no generated physical tree snapshot because worktree paths and ambient state make it unstable.
+
+## Sensitive surfaces
+
+- Keep encrypted secret inputs local and encrypted (see [SECRETS_EXAMPLES.md](SECRETS_EXAMPLES.md)); never print decrypted values.
+- Do not copy GitHub CLI auth stores into declarative configuration.
+- Treat Windows/WSL, Docker Desktop, Azure CLI, and GitNexus as explicit host boundaries.
+- Do not push, merge, tag, publish, or mutate shared infrastructure without the authority supplied by the task.
+
+## Forge payload shell safety
+
+Markdown in issue/PR/comment bodies is **data**. Backticks, `$()`, quotes, and
+multiline fences are normal documentation, not shell syntax. Embedding that text
+in an unquoted heredoc (`<<EOF`) or an interpolating shell string can execute
+documented commands (observed during the previous internal review
+/ the previous internal review).
+
+Preferred publish path (ADOPT existing tools; do not invent a forge client):
+
+1. Write the body with a non-shell writer (`Path.write_text`, editor save, or a
+   quoted heredoc `<<'EOF'` when a shell must emit the file).
+2. Call `gh-axi` with `--body-file <path>` (create / edit / comment / review /
+   merge as applicable), or use a structured forge/API connector when the task
+   already owns one.
+3. Keep ownership on `gh-axi` / GitHub CLI UX — no custom publishing framework.
+
+Forbidden for arbitrary Markdown payloads:
+
+- unquoted heredocs (`cat <<EOF`, `python - <<EOF`, JSON built via `<<EOF`);
+- embedding the body inside double-quoted shell arguments that expand `$()` or
+  backticks.
+
+Regression contract: `tests/python/test_forge_payload_shell_safety.py` (via
+`make test-pkc`) proves hostile-but-benign Markdown stays literal on the
+body-file path and that the unquoted-heredoc hazard class expands.
+
+See [SCRIPT_CONVENTIONS.md](SCRIPT_CONVENTIONS.md), [TESTING.md](TESTING.md), and [VALIDATION_MATRIX.md](VALIDATION_MATRIX.md).

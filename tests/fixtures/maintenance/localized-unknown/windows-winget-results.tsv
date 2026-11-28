@@ -1,0 +1,3 @@
+package_id	package_name	version_before	version_target	version_after	status	exit_code	duration_seconds	log_path	message
+Example.Unknown	Aplicación	1.0	2.0		WARN	0	3	logs/unknown.log	verification_status=WARN; could not parse final installed version
+Microsoft.PowerShell	PowerShell 7.6.10.0-x64	7.6.10.0	7.7.0.0	7.6.10.0	HOLD		0	logs/powershell.log	HOLD/SKIPPED: pinned MSI PowerShell 7.6.10.0; WinGet candidate 7.7.0.0 is MSIX-only beginning 7.7. Not updated.

@@ -1,0 +1,116 @@
+# Daily stable Astral proposals only; no flake.lock changes, activation or auto-merge.
+# Expensive candidate builds run once in the explicitly dispatched test.yml.
+name: update-astral-pins
+
+on:
+  schedule:
+    - cron: "0 7 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: update-astral-pins
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  astral:
+    if: github.repository == 'jesuserro/workstationkit' && github.ref == 'refs/heads/main' && github.event.repository.default_branch == 'main'
+    # Manual dispatch must use the reviewed workflow on main.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Install Determinate Nix
+        uses: DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a  # v3
+        with:
+          github-token: ""
+          diagnostic-endpoint: ""
+
+      - name: Snapshot BEFORE requested closures
+        id: closures
+        run: |
+          report_dir="$(mktemp -d "$RUNNER_TEMP/astral-closures.XXXXXX")"
+          echo "directory=$report_dir" >> "$GITHUB_OUTPUT"
+          python3 scripts/nix_pr_versions.py snapshot --output "$report_dir/before.json"
+
+      - name: Refresh official stable Astral binary pins
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/update_astral_pins.py --write
+
+      - name: Validate Nix evaluation
+        run: make nix-check
+
+      - name: Snapshot AFTER and verify requested closures
+        env:
+          REPORT_DIR: ${{ steps.closures.outputs.directory }}
+        run: |
+          python3 scripts/nix_pr_versions.py snapshot --output "$REPORT_DIR/after.json"
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          for side in ("before", "after"):
+              data = json.loads((Path(os.environ["REPORT_DIR"]) / f"{side}.json").read_text())
+              for profile in ("jesus@home-wsl", "jesus@office-wsl"):
+                  result = data["profiles"][profile]
+                  if (result["error"] or not result["packages"]
+                          or result["closure"]["error"] or not result["closure"]["derivations"]):
+                      raise SystemExit(f"{side} {profile}: incomplete requested closure")
+          PY
+
+      - name: Upload requested closures
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: astral-requested-closures
+          path: ${{ steps.closures.outputs.directory }}/*.json
+          retention-days: 14
+
+      # Always let create-pull-request reconcile its branch, including a NOOP
+      # after merge. A stable branch updates one PR rather than accumulating PRs.
+      - name: Create or update Astral pull request
+        id: cpr
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1  # v8
+        with:
+          commit-message: "chore(nix): update official Astral pins"
+          title: "chore(nix): update official Astral pins"
+          branch: chore/update-astral-pins
+          add-paths: nix/pkgs/astral-binaries.nix
+          delete-branch: true
+          labels: |
+            dependencies
+            automated
+          body: |
+            Daily official stable Astral binary proposal. Exact versions and SHA-256
+            SRI hashes are in the pin diff; flake.lock is unchanged.
+
+            Nix evaluation passed. BEFORE/AFTER requested derivation closures for
+            both profiles are in the astral-requested-closures artifact:
+            ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            Full test.yml CI is dispatched on this branch for candidate builds and
+            runtime closure membership. Review that run before merging.
+            No auto-merge or Home Manager activation.
+
+      - name: Dispatch full CI for Astral PR (no approval hold)
+        if: ${{ steps.cpr.outputs.pull-request-number != '' && (steps.cpr.outputs.pull-request-operation == 'created' || steps.cpr.outputs.pull-request-operation == 'updated') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_BRANCH: ${{ steps.cpr.outputs.pull-request-branch }}
+        run: gh workflow run test.yml --ref "$PR_BRANCH"
+
+      - name: Clean closure temporary files
+        if: always() && steps.closures.outputs.directory != ''
+        env:
+          REPORT_DIR: ${{ steps.closures.outputs.directory }}
+        run: rm -rf -- "$REPORT_DIR"

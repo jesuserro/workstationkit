@@ -1,0 +1,6 @@
+OUT	Hit: package indexes current
+EVENT	RUNNING	package upgrade			installing approved APT candidates
+EVENT	UPDATED	git	2.52.0	2.54.0	installed versions verified with dpkg-query
+OUT	PHASED libgbm1:amd64 25.2.8-0ubuntu0.24.04.4 -> candidate 25.2.8-0ubuntu0.24.04.5
+EVENT	PHASED	APT phased updates		1 deferred	benign Ubuntu phased rollout, not a failure; APT retries on a later run: libgbm1
+EXIT	0

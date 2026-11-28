@@ -1,0 +1,420 @@
+# Canonical MCP intent for Cursor, Codex, and OpenCode (Home Manager scope).
+# Static artifacts under config/home/ are kept
+# aligned with this manifest through `make ai-mcp-validate`, `make ai-mcp-render`,
+# `make ai-mcp-drift`, and `make ai-mcp-generate APPLY=1`.
+#
+# Codex plugin blocks (e.g. github@openai-curated) are out of scope here.
+
+version: 1
+
+policy:
+  compatible_by_default_enabled: true
+  summary: >
+    Every compatible MCP is intended enabled on cursor, codex, and opencode.
+    Missing services, secrets, binaries, or host paths are surfaced by readiness
+    checks (WARN/MISSING/FAIL under STRICT), not by silently omitting servers.
+
+# Reserved for future per-project or per-stack overlays.
+# Only `global` is active today. Other entries are placeholders — not rendered,
+# validated, or applied by the manifest pipeline until a dedicated profiles BUILD.
+profiles:
+  global:
+    status: active
+    description: Home Manager-managed global MCP intent
+  project-local:
+    status: reserved
+    description: >
+      Reserved placeholder for generic project-local overlays. Not active.
+      Live project MCP configs belong in each project's own .cursor/mcp.json,
+      opencode.json, or local editor config — not in WorkstationKit global templates.
+
+mcps:
+  - id: excalidraw_canvas
+    display_name: Excalidraw Canvas MCP
+    description: Advanced Excalidraw canvas editing via upstream Docker stdio server
+    layer: core
+    category: diagrams
+    runtime: docker
+    surfaces:
+      cursor: { enabled: true }
+      codex: { enabled: true }
+      opencode: { enabled: true }
+    requires: [docker]
+    secrets: []
+    paths_probe:
+      - env:EXCALIDRAW_WORKSPACE_HOST
+    notes: >
+      Canonical runtime is yctimlin/mcp_excalidraw via Docker, launched
+      ephemerally as the `excalidraw_canvas` MCP with `docker run -i --rm` by
+      MCP clients. This intentionally avoids the generic `excalidraw` name,
+      which some clients may reserve for simpler render-only integrations.
+      The canvas runs separately on demand with `make excalidraw-start` using
+      ghcr.io/yctimlin/mcp_excalidraw-canvas:latest; clients use
+      ghcr.io/yctimlin/mcp_excalidraw:latest with
+      EXPRESS_SERVER_URL=http://host.docker.internal:3210 and
+      ENABLE_CANVAS_SYNC=true. File import/export stays sandboxed via
+      EXCALIDRAW_EXPORT_DIR=/workspace/excalidraw and a narrow bind mount from
+      `EXCALIDRAW_WORKSPACE_HOST` when set, otherwise the documented vault
+      default, to /workspace/excalidraw. Agents must pass internal MCP paths under
+      /workspace/excalidraw, not WSL /mnt/c/... paths. The canvas host port is
+      reserved as 3210 (`3210:3000` Docker mapping) so Store ETL/Dagster can
+      keep localhost:3000. Do not clone, npm install, pnpm install, or build a
+      local dist/index.js for normal operation.
+
+  - id: context7
+    display_name: Context7
+    description: Up-to-date library and framework documentation
+    layer: core
+    category: docs
+    runtime: npx
+    surfaces:
+      cursor: { enabled: true }
+      codex: { enabled: true }
+      opencode: { enabled: true }
+    requires: [npx, node]
+    secrets: []
+    paths_probe: []
+    notes: Resolved at runtime via npx -y @upstash/context7-mcp
+
+  - id: docker
+    display_name: Docker MCP
+    description: Docker Desktop MCP Gateway official stdio server
+    layer: core
+    category: containers
+    runtime: docker
+    surfaces:
+      cursor: { enabled: true }
+      codex: { enabled: true }
+      opencode: { enabled: true }
+    requires: [docker.exe]
+    secrets: []
+    paths_probe: []
+    notes: >
+      Use the official Docker Desktop MCP Gateway via `docker.exe mcp gateway
+      run`. Use docker.exe from WSL because Linux docker CLI reports "Docker
+      Desktop is not running" for MCP Toolkit, while Docker Engine still works.
+
+  - id: grafana
+    display_name: Grafana MCP
+    description: Grafana dashboards, datasources, Explore, incidents
+    layer: platform
+    category: observability
+    runtime: launcher
+    surfaces:
+      cursor: { enabled: true }
+      codex: { enabled: true }
+      opencode: { enabled: true }
+    requires: [uvx, uv]
+    secrets:
+      - path: ~/.config/sops-nix/secrets/mcp/grafana_password
+        keys_hint: [GRAFANA_PASSWORD, GRAFANA_USERNAME]
+    paths_probe:
+      - ~/.local/bin/mcp-grafana-launcher
+    notes: >
+      Launcher reads raw sops-nix username/password files and defaults
+      GRAFANA_URL to the local Grafana port. Static client configs carry no secrets.
+
+  - id: opentelemetry
+    display_name: OpenTelemetry MCP
+    description: OTel semantic conventions and backends (e.g. Tempo)
+    layer: platform
+    category: observability
+    runtime: uvx
+    surfaces:
+      cursor: { enabled: true }
+      codex: { enabled: true }
+      opencode: { enabled: true }
+    requires: [uvx, uv]
+    secrets: []
+    paths_probe: []
+    notes: Pinned extra package in templates; readiness should verify backend reachability.
+
+  - id: github
+    display_name: GitHub MCP
+    description: GitHub API via codex-mcp-github wrapper
+    layer: core
+    category: scm
+    runtime: bash
+    surfaces:
+      cursor: { enabled: true }
+      codex: { enabled: true }
+      opencode: { enabled: true }
+    requires: [bash]
+    secrets:
+      - path: ~/.config/sops-nix/secrets/mcp/github_personal_access_token
+        keys_hint: [GITHUB_PERSONAL_ACCESS_TOKEN, GITHUB_TOKEN]
+    paths_probe:
+      - ~/.local/bin/codex-mcp-github
+    notes: >
+      Home Manager installs the wrapper. It reads the raw sops-nix secret file
+      when the token is not already in the environment, then execs `npx -y
+      @modelcontextprotocol/server-github`. Never store token values here.
+
+  - id: fetch
+    display_name: MCP Fetch
+    description: HTTP GET fetch server (official MCP)
+    layer: core
+    category: network
+    runtime: uvx
+    surfaces:
+      cursor: { enabled: true }
+      codex: { enabled: true }
+      opencode: { enabled: true }
+    requires: [uvx, uv]
+    secrets: []
+    paths_probe: []
+    notes: "No extra notes."
+
+  - id: gitnexus
+    display_name: GitNexus
+    description: Structural code intelligence and graph-backed context
+    layer: knowledge
+    category: semantic
+    runtime: launcher
+    surfaces:
+      cursor: { enabled: true }
+      codex: { enabled: true }
+      opencode: { enabled: true }
+    requires: [node]
+    secrets: []
+    paths_probe:
+      - ~/.local/bin/mcp-gitnexus-launcher
+    notes: Index under ~/.gitnexus/; separate from this manifest.
+
+  - id: serena
+    display_name: Serena
+    description: Semantic, symbol-aware code intelligence via LSP; complementary to GitNexus
+    layer: knowledge
+    category: semantic
+    runtime: uvx
+    surfaces:
+      cursor: { enabled: true }
+      codex: { enabled: true }
+      opencode: { enabled: true }
+    requires: [uvx, uv]
+    secrets: []
+    paths_probe: []
+    notes: >
+      Provides definitions, references, symbol-aware rename and targeted code
+      overview. Use GitNexus for repository graph, structural impact and
+      graph-backed cross-file flows; the tools are complementary. Dotfiles owns
+      the authoritative install/launch recipes (uvx serena-agent pin + per-surface
+      --context ide|codex|agent). Cursor/Codex/OpenCode each keep a stdio launcher
+      because clients cannot share one OS process; do not add Claude/shell/project
+      overlays without updating this manifest. Diagnose duplicates by inspecting
+      client processes; never auto-kill them.
+
+  - id: filesystem
+    display_name: Filesystem MCP
+    description: Whitelist-scoped filesystem access
+    layer: core
+    category: filesystem
+    runtime: launcher
+    surfaces:
+      cursor: { enabled: true }
+      codex: { enabled: true }
+      opencode: { enabled: true }
+    requires: []
+    secrets: []
+    paths_probe:
+      - ~/.local/bin/mcp-filesystem-launcher
+    notes: Allowed roots enforced inside launcher policy.
+
+  - id: git
+    display_name: Git MCP
+    description: Local git operations with cwd-based repo detection
+    layer: core
+    category: scm
+    runtime: launcher
+    surfaces:
+      cursor: { enabled: true }
+      codex: { enabled: true }
+      opencode: { enabled: true }
+    requires: [git]
+    secrets: []
+    paths_probe:
+      - ~/.local/bin/mcp-git-launcher
+    notes: "No extra notes."
+
+  - id: sequential-thinking
+    display_name: Sequential Thinking
+    description: Structured reasoning helper from modelcontextprotocol
+    layer: core
+    category: cognitive
+    runtime: npx
+    surfaces:
+      cursor: { enabled: true }
+      codex: { enabled: true }
+      opencode: { enabled: true }
+    requires: [npx, node]
+    secrets: []
+    paths_probe: []
+    notes: "No extra notes."
+
+  - id: obsidian
+    display_name: Obsidian (mcpvault)
+    description: Semantic vault operations (notes, tags, frontmatter)
+    layer: domain
+    category: knowledge_base
+    runtime: npx
+    surfaces:
+      cursor: { enabled: true }
+      codex: { enabled: true }
+      opencode: { enabled: true }
+    requires: [npx, node]
+    secrets: []
+    paths_probe: []
+    notes: >
+      The global workstation artifact uses the documented WSL vault path.
+      A missing Windows mount is a readiness warning, not a reason to disable
+      the MCP in the manifest.
+
+  - id: playwright
+    display_name: Playwright MCP
+    description: Browser automation and testing
+    layer: core
+    category: browser
+    runtime: npx
+    surfaces:
+      cursor: { enabled: true }
+      codex: { enabled: true }
+      opencode: { enabled: true }
+    requires: [npx, node]
+    secrets: []
+    paths_probe: []
+    notes: "No extra notes."
+
+  - id: postgres
+    display_name: PostgreSQL MCP
+    description: Postgres via mcp-postgres-launcher and neutral secrets file
+    layer: connection
+    category: database
+    runtime: launcher
+    surfaces:
+      cursor: { enabled: true }
+      codex: { enabled: true }
+      opencode: { enabled: true }
+    requires: []
+    secrets:
+      - path: ~/.config/sops-nix/secrets/mcp/postgres_dsn
+        keys_hint: [POSTGRES_DSN]
+    paths_probe:
+      - ~/.local/bin/mcp-postgres-launcher
+    notes: >
+      The launcher reads the raw sops-nix secret file without sourcing shell code.
+
+  - id: neon
+    display_name: Neon MCP (hosted, read-only)
+    description: Official hosted Neon MCP over native client OAuth, read-only diagnostics
+    layer: connection
+    category: database
+    runtime: remote
+    surfaces:
+      cursor: { enabled: true }
+      codex: { enabled: true }
+      opencode: { enabled: true }
+    requires: []
+    secrets: []
+    paths_probe: []
+    notes: >
+      https://mcp.neon.tech/mcp with readonly=true. Each client owns its OAuth
+      login and token store; no credential, header or API key belongs here.
+      Readiness and auth commands: docs/NEON.md.
+
+  - id: trino
+    display_name: Trino MCP
+    description: Trino query engine MCP via venv python module
+    layer: connection
+    category: database
+    runtime: venv_python
+    surfaces:
+      cursor: { enabled: true }
+      codex: { enabled: true }
+      opencode: { enabled: true }
+    requires: [python, uv]
+    secrets: []
+    paths_probe:
+      - ~/.local/bin/mcp-python-launcher
+    notes: Connection-oriented env in static configs; service reachability is readiness.
+
+  - id: dagster
+    display_name: Dagster MCP
+    description: Dagster GraphQL introspection and ops helpers
+    layer: platform
+    category: data_orchestration
+    runtime: venv_python
+    surfaces:
+      cursor: { enabled: true }
+      codex: { enabled: true }
+      opencode: { enabled: true }
+    requires: [python]
+    secrets: []
+    paths_probe:
+      - ~/.local/bin/mcp-python-launcher
+    notes: Server path stays in the checkout; uv caches its environment locally.
+
+  - id: minio
+    display_name: MinIO MCP
+    description: S3-compatible object storage operations
+    layer: platform
+    category: storage
+    runtime: bash
+    surfaces:
+      cursor: { enabled: true }
+      codex: { enabled: true }
+      opencode: { enabled: true }
+    requires: [bash, python]
+    secrets:
+      - path: ~/.config/sops-nix/secrets/mcp/minio_access_key
+        keys_hint: [MINIO_ACCESS_KEY, MINIO_SECRET_KEY]
+    paths_probe:
+      - ~/.local/bin/mcp-minio-launcher
+    notes: Launcher reads both raw sops-nix files without sourcing shell code.
+
+  - id: tempo
+    display_name: Tempo MCP
+    description: Grafana Tempo trace backend wrapper
+    layer: platform
+    category: observability
+    runtime: venv_python
+    surfaces:
+      cursor: { enabled: true }
+      codex: { enabled: true }
+      opencode: { enabled: true }
+    requires: [python]
+    secrets: []
+    paths_probe:
+      - ~/.local/bin/mcp-python-launcher
+    notes: "No extra notes."
+
+  - id: loki
+    display_name: Loki MCP
+    description: Grafana Loki logs wrapper
+    layer: platform
+    category: observability
+    runtime: venv_python
+    surfaces:
+      cursor: { enabled: true }
+      codex: { enabled: true }
+      opencode: { enabled: true }
+    requires: [python]
+    secrets: []
+    paths_probe:
+      - ~/.local/bin/mcp-python-launcher
+    notes: "No extra notes."
+
+  - id: prometheus
+    display_name: Prometheus MCP
+    description: Prometheus metrics queries
+    layer: platform
+    category: observability
+    runtime: venv_python
+    surfaces:
+      cursor: { enabled: true }
+      codex: { enabled: true }
+      opencode: { enabled: true }
+    requires: [python]
+    secrets: []
+    paths_probe:
+      - ~/.local/bin/mcp-python-launcher
+    notes: "No extra notes."

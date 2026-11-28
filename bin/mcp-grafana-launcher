@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Grafana MCP launcher. Credentials are read from sops-nix files, never
+# published in static client configs.
+
+set -euo pipefail
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+	echo "MCP Grafana Launcher"
+	echo "Usage: $0"
+	echo ""
+	echo "Loads GRAFANA_USERNAME / GRAFANA_PASSWORD from sops-nix when unset,"
+	echo "then execs uvx mcp-grafana."
+	exit 0
+fi
+
+secrets_root="${XDG_CONFIG_HOME:-$HOME/.config}/sops-nix/secrets/mcp"
+
+if [[ -z "${GRAFANA_USERNAME:-}" && -r "${secrets_root}/grafana_username" ]]; then
+	GRAFANA_USERNAME="$(<"${secrets_root}/grafana_username")"
+fi
+if [[ -z "${GRAFANA_PASSWORD:-}" && -r "${secrets_root}/grafana_password" ]]; then
+	GRAFANA_PASSWORD="$(<"${secrets_root}/grafana_password")"
+fi
+
+if [[ -z "${GRAFANA_USERNAME:-}" || -z "${GRAFANA_PASSWORD:-}" ]]; then
+	echo "mcp-grafana-launcher: credentials are unavailable; configure encrypted values and activate Home Manager." >&2
+	exit 2
+fi
+
+export GRAFANA_USERNAME GRAFANA_PASSWORD
+export GRAFANA_URL="${GRAFANA_URL:-http://localhost:3002}"
+export PATH="${HOME}/.nix-profile/bin:/etc/profiles/per-user/${USER:-$(id -un)}/bin:${HOME}/.local/bin:/usr/local/bin:/usr/bin:/bin${PATH:+:${PATH}}"
+
+exec uvx mcp-grafana

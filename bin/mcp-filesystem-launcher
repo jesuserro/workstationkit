@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# MCP Filesystem Launcher (Home Manager installs this repo-owned source)
+# Override: MCP_WORKSTATIONKIT_ROOT (legacy MCP_DOTFILES_ROOT), MCP_OBSIDIAN_VAULT_PATH
+
+set -euo pipefail
+
+# Canonical root wins; legacy overrides keep working; before the checkout move the
+# previous ~/dotfiles location is used (docs/WORKSTATION_CUTOVER.md).
+_resolve_workstation_root() {
+	local home="${HOME:-$(eval echo ~)}" candidate
+	for candidate in "${MCP_WORKSTATIONKIT_ROOT:-}" "${MCP_DOTFILES_ROOT:-}" "${WORKSTATIONKIT_ROOT:-}"; do
+		if [[ -n "$candidate" ]]; then
+			printf '%s\n' "$candidate"
+			return 0
+		fi
+	done
+	if [[ ! -d "${home}/workstationkit" && -d "${home}/dotfiles" ]]; then
+		printf '%s\n' "${home}/dotfiles"
+	else
+		printf '%s\n' "${home}/workstationkit"
+	fi
+}
+
+_HOME="${HOME:-$(eval echo ~)}"
+_WORKSTATION_ROOT="$(_resolve_workstation_root)"
+_OBSIDIAN_VAULT="${MCP_OBSIDIAN_VAULT_PATH:-/mnt/c/Users/jesus/Documents/vault}"
+
+ALLOWED_ROOTS=(
+	"${_WORKSTATION_ROOT}"
+	"${_HOME}/proyectos"
+	"${_HOME}/.config"
+	"${_OBSIDIAN_VAULT}"
+)
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+	echo "MCP Filesystem Launcher"
+	echo ""
+	echo "Usage: $0 [additional_paths...]"
+	echo ""
+	echo "Allowed roots (always included):"
+	for root in "${ALLOWED_ROOTS[@]}"; do
+		echo "  - $root"
+	done
+	exit 0
+fi
+
+ALL_PATHS=("${ALLOWED_ROOTS[@]}")
+
+for arg in "$@"; do
+	abs_path=$(realpath -L "$arg" 2>/dev/null) || true
+	if [[ -z "$abs_path" ]]; then
+		echo "WARNING: Cannot resolve path '$arg' - not adding to allowed paths" >&2
+		continue
+	fi
+	is_allowed=false
+	for root in "${ALLOWED_ROOTS[@]}"; do
+		if [[ "$abs_path" == "$root" || "$abs_path" == "$root"/* ]]; then
+			is_allowed=true
+			break
+		fi
+	done
+	if [[ "$is_allowed" == true ]]; then
+		path_already_added=false
+		for existing_path in "${ALL_PATHS[@]}"; do
+			if [[ "$existing_path" == "$abs_path" ]]; then
+				path_already_added=true
+				break
+			fi
+		done
+
+		if [[ "$path_already_added" == false ]]; then
+			ALL_PATHS+=("$abs_path")
+		fi
+	else
+		echo "WARNING: Path '$abs_path' (from '$arg') is not within allowed roots, ignoring" >&2
+	fi
+done
+
+export PATH="${HOME}/.nix-profile/bin:/etc/profiles/per-user/${USER:-$(id -un)}/bin:${HOME}/.local/bin:/usr/local/bin:/usr/bin:/bin${PATH:+:${PATH}}"
+
+exec npx -y "@modelcontextprotocol/server-filesystem" "${ALL_PATHS[@]}"

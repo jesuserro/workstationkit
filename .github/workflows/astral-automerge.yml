@@ -1,0 +1,39 @@
+name: astral-automerge-policy
+
+on:
+  workflow_run:
+    workflows: [test]
+    types: [completed]
+    branches: [chore/update-astral-pins]
+
+# v51 is deliberately report-only. There is no write token or merge step.
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: astral-automerge-policy
+  cancel-in-progress: false
+
+jobs:
+  report:
+    if: >-
+      github.repository == 'jesuserro/workstationkit' &&
+      github.event.repository.default_branch == 'main' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'workflow_dispatch' &&
+      github.event.workflow_run.head_branch == 'chore/update-astral-pins' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # workflow_run SHA is the default-branch SHA, never the triggering PR head.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Report exact-SHA policy evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/astral_automerge.py

@@ -1,0 +1,3 @@
+OUT	Checking for updates.
+EVENT	UPDATED	WSL	2.7.8	2.7.9	versions verified with wsl --version
+EXIT	0

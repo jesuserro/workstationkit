@@ -1,0 +1,2 @@
+EVENT	FROZEN	FirstMate PIN-FROZEN	111111111111	111111111111	PIN-FROZEN policy: no upstream probe, refresh, or cutover; Herdr/Treehouse/nonessential PKC pins likewise frozen
+EXIT	0

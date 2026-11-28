@@ -1,0 +1,16 @@
+{
+  "rules": [
+    {
+      "when": "The task is risky architecture, a high-impact refactor, or work that needs deliberately stronger reasoning than the default implementation profile.",
+      "use": [
+        { "harness": "codex", "effort": "high" },
+        { "harness": "opencode", "model": "opencode-go/glm-5.3" }
+      ],
+      "why": "Opt-in migration target only: Codex preferred when feasible; Go GLM-5.3 requires real model PASS plus native FirstMate launch acceptance in the exact credential environment (docs/OPENCODE.md). The Go effort mapping is unverified, so omitted. Resolve alternatives through quota-array-dispatch; no automatic quota handoff or Zen PAYG."
+    }
+  ],
+  "default": [
+    { "harness": "codex", "effort": "medium" },
+    { "harness": "opencode", "model": "opencode-go/glm-5.3" }
+  ]
+}

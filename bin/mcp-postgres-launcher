@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# MCP PostgreSQL Launcher
+# Separates runtime (npx) from connection profile (POSTGRES_DSN)
+# Usage: mcp-postgres-launcher
+#
+# This launcher follows the "Runtime Global + Connection Project-Specific" pattern:
+# - Runtime: npx @modelcontextprotocol/server-postgres (shared workstation tool)
+# - Connection: POSTGRES_DSN from project-specific secrets
+
+set -euo pipefail
+
+# Handle --help flag
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+	echo "MCP PostgreSQL Launcher"
+	echo "Usage: $0"
+	echo ""
+	echo "Environment:"
+	echo "  POSTGRES_DSN         PostgreSQL connection string"
+	echo ""
+	echo "The launcher loads POSTGRES_DSN from the sops-nix secret when needed and executes"
+	echo "the MCP PostgreSQL server with that connection string."
+	exit 0
+fi
+
+secret_file="${XDG_CONFIG_HOME:-$HOME/.config}/sops-nix/secrets/mcp/postgres_dsn"
+if [[ -z "${POSTGRES_DSN:-}" && -r "$secret_file" ]]; then
+	POSTGRES_DSN="$(<"$secret_file")"
+fi
+
+# Validate required connection parameter
+if [[ -z "${POSTGRES_DSN:-}" ]]; then
+	echo "ERROR: POSTGRES_DSN not set and sops-nix secret is unavailable: $secret_file" >&2
+	exit 1
+fi
+
+export PATH="${HOME}/.nix-profile/bin:/etc/profiles/per-user/${USER:-$(id -un)}/bin:${HOME}/.local/bin:/usr/local/bin:/usr/bin:/bin${PATH:+:${PATH}}"
+
+# @modelcontextprotocol/server-postgres only accepts the database URL as argv[2]
+# (no env/file alternative), so the DSN is visible in the process list (`ps`) to
+# every local user for the lifetime of the server: use a least-privilege,
+# read-only role and a loopback/private endpoint. The exact version is pinned
+# (the package is archived upstream; 0.6.2 is final) so npx never floats to
+# unreviewed code; change the pin only through review.
+exec npx -y "@modelcontextprotocol/server-postgres@0.6.2" "$POSTGRES_DSN"

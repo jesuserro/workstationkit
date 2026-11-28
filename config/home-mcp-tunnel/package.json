@@ -1,0 +1,8 @@
+{
+  "name": "home-mcp-tunnel-desktop-commander-runtime",
+  "version": "0.3.4",
+  "private": true,
+  "dependencies": {
+    "@wonderwhy-er/desktop-commander": "0.3.4"
+  }
+}

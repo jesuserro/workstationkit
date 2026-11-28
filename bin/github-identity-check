@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Canonical root: WORKSTATIONKIT_ROOT; legacy DOTFILES_* consumers keep working; before the
+# checkout move the previous ~/dotfiles location is used (docs/WORKSTATION_CUTOVER.md).
+workstation_root="${WORKSTATIONKIT_ROOT:-${DOTFILES_ROOT:-${DOTFILES_DIR:-$HOME/workstationkit}}}"
+[[ -d "$workstation_root" ]] || workstation_root="$HOME/dotfiles"
+
+if [[ ! -d "$workstation_root" ]]; then
+	echo "ERROR: WorkstationKit checkout not found: $workstation_root" >&2
+	exit 1
+fi
+DOTFILES_DIR="$workstation_root"
+
+SCRIPT="$DOTFILES_DIR/scripts/github-identity-check.sh"
+if [[ ! -f "$SCRIPT" ]]; then
+	echo "ERROR: github identity script not found: $SCRIPT" >&2
+	exit 1
+fi
+
+exec bash "$SCRIPT" "$@"

@@ -1,0 +1,2 @@
+package_id	package_name	installed_version	available_version	source	coverage_status	update_selected	duplicate_count	message
+Example.Skipped	Herramienta	4.0		winget	unknown-version	false	1	available version unknown

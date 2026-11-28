@@ -1,0 +1,2 @@
+package_id	package_name	version_before	version_target	version_after	status	exit_code	duration_seconds	log_path	message
+Example.App	Example App	1.0	1.1	1.0	FAIL	1618	2	logs/example.log	Installer already running

@@ -1,0 +1,7 @@
+(1/2) Encontrado Pandoc [JohnMacFarlane.Pandoc] Versión 3.9.0.2
+Iniciando la desinstalación de paquete...
+Error de desinstalación con el código de salida: 1603
+
+(2/2) Encontrado Microsoft Teams [Microsoft.Teams] Versión 26106.1911.4707.3286
+Iniciando instalación de paquete...
+Se instaló correctamente.

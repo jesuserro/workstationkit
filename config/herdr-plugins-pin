@@ -1,0 +1,18 @@
+# Herdr plugin pins for Dotfiles v1.0.26 (previous review).
+# Dotfiles owns versions/policy/install-verify; Herdr owns plugin config/state.
+# Reconcile with: make herdr-plugins-reconcile
+# Never curl|sh. Never auto-update. Pin exact audited SHAs only.
+#
+# Upstream audit (2026-10-30):
+# - nicosuave/memex v0.31.1 herdr-plugin.toml + herdr/install.sh (PATH reuse first)
+# - persiyanov/herdr-reviewr v0.49.0 herdr-plugin.toml + herdr/install.sh (release binary)
+
+MEMEX_REPO=nicosuave/memex
+MEMEX_SHA=a205ca710c21a9d62419fa4ad33d7cb00237a30f
+MEMEX_VERSION=0.31.1
+MEMEX_PLUGIN_ID=nicosuave.memex
+
+REVIEWR_REPO=persiyanov/herdr-reviewr
+REVIEWR_SHA=1760576166ac0e76e80a70ed76a31cae3f75a6a3
+REVIEWR_VERSION=0.49.0
+REVIEWR_PLUGIN_ID=persiyanov.reviewr

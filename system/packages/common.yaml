@@ -1,0 +1,24 @@
+schema_version: 1
+platform: common
+manager: apt
+packages:
+  - package: git
+    command: git
+    required: true
+    capability: bootstrap
+    note: Required before the repository and its locked flake can be obtained.
+  - package: curl
+    command: curl
+    required: true
+    capability: bootstrap
+    note: Required by the reviewed system-wide Determinate Nix bootstrap.
+  - package: make
+    command: make
+    required: true
+    capability: bootstrap
+    note: Entry point for repository checks before Home Manager activation.
+  - package: python3
+    command: python3
+    required: true
+    capability: bootstrap
+    note: Reads the declarative OS inventory; workstation Python is Nix-owned.

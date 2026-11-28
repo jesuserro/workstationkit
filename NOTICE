@@ -1,0 +1,17 @@
+WorkstationKit
+Copyright 2026 Jesús Erro
+
+Original workstation configuration and integration code by Jesús Erro
+(jesuserro), evolved from his personal dotfiles. Original material is licensed
+under Apache-2.0; see LICENSE. Provenance comments are retained.
+
+Third-party dependencies, binaries, documentation excerpts and trademarks
+retain their own licenses and notices. Nix expressions are packaging recipes,
+not a relicensing of the packaged programs. In particular, the official Claude
+Code CLI and externally installed Cursor CLI remain subject to their vendors'
+terms. This repository grants no rights to those proprietary tools.
+
+Pinned Nix inputs, npm lockfiles, fetched artifacts and agent tooling are
+identified in docs/DEPENDENCIES.md. Keep upstream license files and attribution
+in redistributed packages. No external FirstMate/Herdr/Treehouse source is
+vendored by this project. Optional integrations do not imply endorsement.

@@ -1,0 +1,163 @@
+name: test
+
+# Every PR, including lock-only changes, receives read-only validation.
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        with:
+          persist-credentials: false
+
+      - name: Install Determinate Nix
+        uses: DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a  # v3
+        with:
+          github-token: ""
+          diagnostic-endpoint: ""
+
+      - name: MCP governance
+        run: nix develop --command make ai-mcp-governance
+
+      - name: CI validation suite
+        run: nix develop --command make test-ci
+
+  main-sentinel:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        with:
+          persist-credentials: false
+
+      - name: Install Determinate Nix
+        uses: DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a  # v3
+        with:
+          github-token: ""
+          diagnostic-endpoint: ""
+
+      - name: MCP governance
+        run: nix develop --command make ai-mcp-governance
+
+      - name: Post-merge main sentinel
+        run: nix develop --command make test-ci-main
+
+  # Path-scoped for ordinary PRs; dispatched lock/Astral updates always validate.
+  # Dispatch runs the full suite with read-only permissions; it never activates.
+  nix-validate:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect Nix-related path changes
+        id: nix
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          # Push/root and explicit dispatch always validate both locked profiles.
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          base="$(git merge-base "$PR_BASE" HEAD)"
+          git diff --name-only "$base" HEAD > "$RUNNER_TEMP/nix-changes"
+          if grep -Eq '^(\.github/workflows/|flake\.nix$|flake\.lock$|nix\.mk$|nix/|config/|bin/|aliases$|ai/)' "$RUNNER_TEMP/nix-changes"; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Free large preinstalled GitHub-hosted components unused by this job so
+      # nix-check / home-build-all / pkc-acpx-check have room on ubuntu-latest.
+      - name: Free runner disk space
+        if: steps.nix.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          df -h
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /usr/local/share/boost \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/share/swift \
+            /usr/local/.ghcup
+          sudo docker system prune -af || true
+          df -h
+
+      - name: Install Determinate Nix
+        if: steps.nix.outputs.changed == 'true'
+        uses: DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a  # v3
+        with:
+          github-token: ""
+          diagnostic-endpoint: ""
+
+      - name: Validate locked flake and both HM profiles
+        if: steps.nix.outputs.changed == 'true'
+        run: |
+          make workstation-check pkc-acpx-check
+
+      # Reuses the candidate just built (runtime query never builds); base is
+      # instantiated only. Results go to the job summary/artifact, not the PR.
+      - name: Closure forecast with candidate runtime membership
+        if: steps.nix.outputs.changed == 'true'
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          report_dir="$(mktemp -d "$RUNNER_TEMP/nix-closure.XXXXXX")"
+          echo "REPORT_DIR=$report_dir" >> "$GITHUB_ENV"
+          if [ "$EVENT" = "pull_request" ]; then
+            base="$(git merge-base "$PR_BASE" HEAD)"
+          elif [ "$EVENT" = "workflow_dispatch" ] && git show-ref --verify --quiet refs/remotes/origin/main; then
+            base="$(git merge-base origin/main HEAD)"
+          else
+            # A fresh public root has no parent. Use itself as an explicitly
+            # labelled initial baseline; never depend on old private history.
+            base="$(git rev-parse --verify HEAD^ 2>/dev/null || git rev-parse HEAD)"
+          fi
+          git worktree add --detach "$report_dir/base" "$base"
+          python3 scripts/nix_pr_versions.py snapshot --repo "$report_dir/base" --output "$report_dir/before.json"
+          python3 scripts/nix_pr_versions.py snapshot --output "$report_dir/after.json"
+          python3 scripts/nix_pr_versions.py runtime --output "$report_dir/runtime.json"
+          python3 scripts/nix_pr_versions.py report \
+            --before "$report_dir/before.json" --after "$report_dir/after.json" \
+            --runtime "$report_dir/runtime.json" --flake-check passed \
+            --output "$report_dir/summary.md" --full-output "$report_dir/full.md"
+          { echo "## Nix closure forecast (base $base; root uses current initial baseline)"; echo; cat "$report_dir/summary.md"; } >> "$GITHUB_STEP_SUMMARY"
+          git worktree remove --force "$report_dir/base"
+
+      - name: Upload closure forecast
+        if: steps.nix.outputs.changed == 'true' && env.REPORT_DIR != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: nix-closure-forecast
+          path: ${{ env.REPORT_DIR }}/full.md
+          retention-days: 14
+
+      - name: Report runner disk after Nix validation
+        if: always() && steps.nix.outputs.changed == 'true'
+        run: df -h /

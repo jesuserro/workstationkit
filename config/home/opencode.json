@@ -1,0 +1,230 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "excalidraw_canvas": {
+        "type": "local",
+        "command": [
+          "docker",
+          "run",
+          "-i",
+          "--rm",
+          "-e",
+          "EXPRESS_SERVER_URL=http://host.docker.internal:3210",
+          "-e",
+          "ENABLE_CANVAS_SYNC=true",
+          "-e",
+          "EXCALIDRAW_EXPORT_DIR=/workspace/excalidraw",
+          "--mount",
+          "type=bind,src=/mnt/c/Users/jesus/Documents/vault/excalidraw,dst=/workspace/excalidraw",
+          "ghcr.io/yctimlin/mcp_excalidraw:latest"
+        ]
+      },
+      "context7": {
+        "type": "local",
+        "command": [
+          "npx",
+          "-y",
+          "@upstash/context7-mcp"
+        ],
+        "environment": {
+          "PATH": "/home/jesus/.nix-profile/bin:/etc/profiles/per-user/jesus/bin:/home/jesus/.local/bin:/usr/local/bin:/usr/bin:/bin"
+        }
+      },
+      "docker": {
+        "type": "local",
+        "command": [
+          "docker.exe",
+          "mcp",
+          "gateway",
+          "run"
+        ]
+      },
+      "grafana": {
+        "type": "local",
+        "command": [
+          "/home/jesus/.local/bin/mcp-grafana-launcher"
+        ]
+      },
+      "opentelemetry": {
+        "type": "local",
+        "command": [
+          "uvx",
+          "--with",
+          "opentelemetry-semantic-conventions-ai==0.4.13",
+          "opentelemetry-mcp"
+        ],
+        "environment": {
+          "BACKEND_TYPE": "tempo",
+          "BACKEND_URL": "http://localhost:3200",
+          "PATH": "/home/jesus/.nix-profile/bin:/etc/profiles/per-user/jesus/bin:/home/jesus/.local/bin:/usr/local/bin:/usr/bin:/bin"
+        }
+      },
+      "github": {
+        "type": "local",
+        "command": [
+          "/usr/bin/bash",
+          "-lc",
+          "exec /home/jesus/.local/bin/codex-mcp-github"
+        ]
+      },
+      "fetch": {
+        "type": "local",
+        "command": [
+          "uvx",
+          "mcp-server-fetch"
+        ],
+        "environment": {
+          "PATH": "/home/jesus/.nix-profile/bin:/etc/profiles/per-user/jesus/bin:/home/jesus/.local/bin:/usr/local/bin:/usr/bin:/bin"
+        }
+      },
+      "gitnexus": {
+        "type": "local",
+        "command": [
+          "/home/jesus/.local/bin/mcp-gitnexus-launcher"
+        ]
+      },
+      "serena": {
+        "type": "local",
+        "command": [
+          "uvx",
+          "--from",
+          "serena-agent==1.7.0",
+          "serena",
+          "start-mcp-server",
+          "--project-from-cwd",
+          "--context",
+          "agent"
+        ],
+        "environment": {
+          "PATH": "/home/jesus/.nix-profile/bin:/etc/profiles/per-user/jesus/bin:/home/jesus/.local/bin:/usr/local/bin:/usr/bin:/bin"
+        }
+      },
+      "filesystem": {
+        "type": "local",
+        "command": [
+          "/home/jesus/.local/bin/mcp-filesystem-launcher"
+        ]
+      },
+      "git": {
+        "type": "local",
+        "command": [
+          "/home/jesus/.local/bin/mcp-git-launcher"
+        ]
+      },
+      "sequential-thinking": {
+        "type": "local",
+        "command": [
+          "npx",
+          "-y",
+          "@modelcontextprotocol/server-sequential-thinking"
+        ],
+        "environment": {
+          "PATH": "/home/jesus/.nix-profile/bin:/etc/profiles/per-user/jesus/bin:/home/jesus/.local/bin:/usr/local/bin:/usr/bin:/bin"
+        }
+      },
+      "obsidian": {
+        "type": "local",
+        "command": [
+          "npx",
+          "-y",
+          "@bitbonsai/mcpvault",
+          "/mnt/c/Users/jesus/Documents/vault"
+        ],
+        "environment": {
+          "PATH": "/home/jesus/.nix-profile/bin:/etc/profiles/per-user/jesus/bin:/home/jesus/.local/bin:/usr/local/bin:/usr/bin:/bin"
+        }
+      },
+      "playwright": {
+        "type": "local",
+        "command": [
+          "npx",
+          "-y",
+          "@executeautomation/playwright-mcp-server"
+        ],
+        "environment": {
+          "PATH": "/home/jesus/.nix-profile/bin:/etc/profiles/per-user/jesus/bin:/home/jesus/.local/bin:/usr/local/bin:/usr/bin:/bin"
+        }
+      },
+      "postgres": {
+        "type": "local",
+        "command": [
+          "/home/jesus/.local/bin/mcp-postgres-launcher"
+        ]
+      },
+      "neon": {
+        "type": "remote",
+        "url": "https://mcp.neon.tech/mcp?readonly=true",
+        "oauth": {
+          "scope": "read"
+        }
+      },
+      "trino": {
+        "type": "local",
+        "command": [
+          "/home/jesus/.local/bin/mcp-python-launcher",
+          "-m",
+          "trino_mcp"
+        ],
+        "environment": {
+          "TRINO_HOST": "localhost",
+          "TRINO_PORT": "8080",
+          "TRINO_USER": "admin",
+          "TRINO_CATALOG": "iceberg",
+          "TRINO_HTTP_SCHEME": "http",
+          "AUTH_METHOD": "NONE"
+        }
+      },
+      "dagster": {
+        "type": "local",
+        "command": [
+          "/home/jesus/.local/bin/mcp-python-launcher",
+          "/home/jesus/workstationkit/ai/runtime/mcp/servers/dagster/server.py"
+        ],
+        "environment": {
+          "DAGSTER_GRAPHQL_URL": "http://localhost:3000/graphql",
+          "DAGSTER_TIMEOUT_SECONDS": "30"
+        }
+      },
+      "minio": {
+        "type": "local",
+        "command": [
+          "/home/jesus/.local/bin/mcp-minio-launcher"
+        ]
+      },
+      "tempo": {
+        "type": "local",
+        "command": [
+          "/home/jesus/.local/bin/mcp-python-launcher",
+          "/home/jesus/workstationkit/ai/runtime/mcp/servers/tempo/server.py"
+        ],
+        "environment": {
+          "TEMPO_BASE_URL": "http://localhost:3200",
+          "TEMPO_TIMEOUT_SECONDS": "30"
+        }
+      },
+      "loki": {
+        "type": "local",
+        "command": [
+          "/home/jesus/.local/bin/mcp-python-launcher",
+          "/home/jesus/workstationkit/ai/runtime/mcp/servers/loki/server.py"
+        ],
+        "environment": {
+          "LOKI_BASE_URL": "http://localhost:3100",
+          "LOKI_TIMEOUT_SECONDS": "30"
+        }
+      },
+      "prometheus": {
+        "type": "local",
+        "command": [
+          "/home/jesus/.local/bin/mcp-python-launcher",
+          "/home/jesus/workstationkit/ai/runtime/mcp/servers/prometheus/server.py"
+        ],
+        "environment": {
+          "PROMETHEUS_URL": "http://localhost:9090",
+          "PROMETHEUS_TIMEOUT_SECONDS": "15"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+OUT	Leyendo lista de paquetes...
+ERR	Aviso localizado conservado en stderr
+WAIT	1500
+EVENT	HELD	paquete-ejemplo	1.0	1.0	APT hold preserved; candidate=1.1
+EVENT	SKIPPED	paquete-omitido	3.0	3.0	candidate=3.1 was not applied
+EXIT	0

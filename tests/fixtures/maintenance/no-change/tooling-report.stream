@@ -1,0 +1,7 @@
+OUT	TOOLING_MD=/home/tester/.local/state/dotfiles/manual-maintenance/runs/20260101T000000Z-1/tooling.md
+OUT	TOOLING_HTML=/home/tester/.local/state/dotfiles/manual-maintenance/runs/20260101T000000Z-1/tooling.html
+OUT	TOOLING_URL=file://wsl.localhost/Ubuntu/home/tester/.local/state/dotfiles/manual-maintenance/runs/20260101T000000Z-1/tooling.html
+OUT	TOOLING_HTML_WINDOWS=\\wsl.localhost\Ubuntu\home\tester\tooling.html
+OUT	hint=make tooling-open  # read-only; no inventory/MCP re-probe
+EVENT	CHECKED	tooling report		tooling.md	single Windows + WSL before/after report written
+EXIT	0

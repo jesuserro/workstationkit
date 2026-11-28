@@ -1,0 +1,113 @@
+[init]
+	defaultBranch = main
+[push]
+  default = current
+[color]
+	ui = true
+[alias]
+  # Basic Git commands
+  st = status
+  aa = add --all
+  ap = add --patch
+  ci = commit -v
+  co = checkout
+  pf = push --force-with-lease
+  pl = pull
+  ps = push
+  # Alias para cherry-pick de commits de Codex
+  codexpick = "!bash ${WORKSTATIONKIT_ROOT:-$HOME/workstationkit}/scripts/git_codexpick.sh"
+  # Nuevo alias para commits con formato
+  commit-format = "!f() { git commit -m \"$1($2): $3\"; }; f"
+  # Aliases para logs y diffs mejorados
+  prettylog = "!f() { bash ${WORKSTATIONKIT_ROOT:-$HOME/workstationkit}/scripts/git_prettylog.sh \"$@\"; }; f"
+  diffstat = "!f() { bash ${WORKSTATIONKIT_ROOT:-$HOME/workstationkit}/scripts/git_diffstat.sh \"$@\"; }; f"
+  # Nuevo alias para generación de changelogs
+  changelog = "!f() { bash ${WORKSTATIONKIT_ROOT:-$HOME/workstationkit}/scripts/git_changelog.sh \"$@\"; }; f"
+  # Nuevo alias para generación de changelogs de ramas
+  branch-changelog = "!f() { bash ${WORKSTATIONKIT_ROOT:-$HOME/workstationkit}/scripts/git_branch_changelog.sh \"$@\"; }; f"
+  # Nuevos aliases para gestión de tags
+  taglist = "!git for-each-ref --sort=-creatordate --format='🏷️  %(color:yellow)%(refname:short)%(color:reset) | %(color:green)%(creatordate:format:%Y-%m-%d %H:%M)%(color:reset) | %(color:blue)%(objectname:short)%(color:reset)' refs/tags | tr -d '\\r' | sed '/^$/d'"
+  tagsannotated = "tag -n99"
+  tagshow = "!f() { if [ -z \"$1\" ]; then echo '📝 Uso: git tagshow <tag>'; echo '📌 Ejemplo: git tagshow v1.0.0'; else echo '🔍 Detalles del tag:' $1; git show --color=always \"$1\" | tr -d '\\r' | sed '/^$/d'; fi; }; f"
+  # Nuevos aliases para comparación de ramas
+  prettysince = "!f() { base=${1:-main}; echo '🟢 Commits en tu rama desde' $base '(lo que has añadido)'; git log --color=always --pretty=format:\"%C(auto)%h %Cblue%ad %Cgreen%an %C(yellow)%s%Creset\" --date=format:\"%Y-%m-%d %H:%M\" --name-status --numstat \"$base\"..HEAD | tr -d '\\r' | sed '/^$/d'; }; f"
+  prettyuntil = "!f() { base=${1:-main}; echo '🔴 Commits en' $base 'que te faltan (lo que necesitas actualizar)'; git log --color=always --pretty=format:\"%C(auto)%h %Cblue%ad %Cgreen%an %C(yellow)%s%Creset\" --date=format:\"%Y-%m-%d %H:%M\" --name-status --numstat HEAD..\"$base\" | tr -d '\\r' | sed '/^$/d'; }; f"
+
+  # Branch management
+  br = branch --format='%(HEAD) %(color:yellow)%(refname:short)%(color:reset) - %(contents:subject) %(color:green)(%(committerdate:relative)) [%(authorname)]' --sort=-committerdate
+  gbinfo = for-each-ref --sort=-committerdate refs/heads/ --format='%(color:yellow)%(refname:short)%(color:reset) - %(color:green)%(committerdate:short)%(color:reset) - %(color:blue)%(authorname)%(color:reset) - %(contents:subject)'
+  cleanBranches = !sh -c 'git branch --merged | sed "s/^[* ]*//" | grep -Ev "^(main|master)$" | xargs -r git branch -D'
+
+  # Log commands
+  lg = !git log --pretty=format:\"%C(magenta)%h%Creset -%C(red)%d%Creset %s %C(dim green)(%cr) [%an]\" --abbrev-commit -30
+  log = 'git --no-pager log'
+  glg = log --graph --oneline --all
+
+  # Diff commands
+  gdf = diff --color-words --word-diff=color
+  gdfc = diff --color-words --word-diff=color -U3
+
+  # Other useful commands
+  undo = reset HEAD~1 --mixed
+  res = !git reset --hard
+  done = !git push origin HEAD
+  # Reemplazado el alias 'save' por 'save-basic' para evitar conflictos
+  save-basic = !git add -A && git commit -m 'chore: commit save point' --no-template
+  # Para crear commits más detallados, usar el script git_save.sh
+  del = branch -D
+  # Alias para commit rápido sin mostrar editor y sin usar plantilla
+  cm = !git commit -m
+
+  # Comandos básicos de Git (movidos desde aliases)
+  gs = status
+  ga = add
+  gaa = add --all
+  gc = commit --no-template -m
+  gp = push
+  gl = pull
+  gco = checkout
+  gb = branch
+  gdf = diff --color-words --word-diff=color
+  gdfc = diff --color-words --word-diff=color -U3
+  
+  # Comandos avanzados de Git (movidos desde aliases)
+  glog = log --oneline --graph --decorate
+  glg = log --graph --oneline --all --pretty=format:'%C(yellow)%h%Creset - %s %C(green)(%ad) %C(cyan)[%an]%Creset' --date=format:'%Y-%m-%d %H:%M:%S'
+  gbinfo = for-each-ref --sort=-committerdate refs/heads/ --format='%(color:yellow)%(refname:short)%(color:reset) - %(color:green)%(committerdate:short)%(color:reset) - %(color:blue)%(authorname)%(color:reset) - %(contents:subject)'
+  gclean = !sh -c 'git branch --merged | sed "s/^[* ]*//" | grep -Ev "^(main|master)$" | xargs -r git branch -d'
+  
+  # Scripts personalizados de Git (movidos desde aliases)
+  save = !bash ${WORKSTATIONKIT_ROOT:-$HOME/workstationkit}/scripts/git_save.sh
+  cc = !bash ${WORKSTATIONKIT_ROOT:-$HOME/workstationkit}/scripts/git_cc.sh
+  update = fetch --prune --all && pull
+  clean-branches = "!f() { if [ -x ${WORKSTATIONKIT_ROOT:-$HOME/workstationkit}/scripts/git_clean_branches.sh ]; then bash ${WORKSTATIONKIT_ROOT:-$HOME/workstationkit}/scripts/git_clean_branches.sh \"$@\"; else echo '⚠️  Advertencia: El script git_clean_branches.sh no tiene permisos de ejecución. Ejecuta: chmod +x ${WORKSTATIONKIT_ROOT:-$HOME/workstationkit}/scripts/git_clean_branches.sh'; fi; }; f"
+[core]
+  excludesfile = ~/.gitignore
+	autocrlf = false
+	longpaths = true
+	eol = lf
+	editor = nano
+[merge]
+  ff = only
+[commit]
+  template = ~/.gitmessage
+  verbose = true
+  gpgsign = false
+[fetch]
+  prune = true
+[rebase]
+  autosquash = true
+[include]
+  path = ~/.gitconfig.local
+[diff]
+  colorMoved = zebra
+[user]
+	useConfigOnly = true
+# Set user.name and user.email in ~/.gitconfig.local or repository-local config.
+# Credential helpers are selected locally; do not enable plaintext storage by default.
+# Machine-specific [safe] directory entries belong in ~/.gitconfig.local (included above).
+[filter "lfs"]
+	required = true
+	clean = git-lfs clean -- %f
+	smudge = git-lfs smudge -- %f
+  process = git-lfs filter-process

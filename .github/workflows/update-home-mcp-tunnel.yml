@@ -1,0 +1,125 @@
+# Upstream pin watch + reviewed HOME MCP tunnel runtime bumps. PR-only.
+#
+# watch: read-only report (DC, tunnel-client, Nix-owned Neon/Vercel, nixpkgs-owned
+# cloudflared, project-local Wrangler policy) in the job summary.
+# propose: DC / tunnel-client only. Pins come from config/home-mcp-tunnel/pins.json;
+# the proposer never downgrades, rejects prereleases and verifies the downloaded
+# artifact against the published integrity/SHA-256. No auto-merge, no install,
+# no activation: the operator installs, smokes and activates on the HOME host.
+# Neon/Vercel/cloudflared need reviewed Nix hash bumps and stay manual.
+name: update-home-mcp-tunnel
+
+on:
+  schedule:
+    # Monday 06:30 UTC
+    - cron: "30 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: update-home-mcp-tunnel
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    if: github.repository == 'jesuserro/workstationkit' && github.ref == 'refs/heads/main' && github.event.repository.default_branch == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Install Determinate Nix
+        uses: DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a  # v3
+        with:
+          github-token: ""
+          diagnostic-endpoint: ""
+
+      - name: Report upstream stable versions (read-only)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 scripts/upstream_pins.py check --format markdown | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Independent of watch so one unavailable registry cannot block runtime bumps.
+  propose:
+    if: github.repository == 'jesuserro/workstationkit' && github.ref == 'refs/heads/main' && github.event.repository.default_branch == 'main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [desktop-commander, tunnel-client]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Install Determinate Nix
+        uses: DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a  # v3
+        with:
+          github-token: ""
+          diagnostic-endpoint: ""
+
+      # npm comes from the locked nixpkgs so the lockfile rewrite is reproducible.
+      - name: Propose pinned upstream stable release
+        id: bump
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BODY: ${{ runner.temp }}/home-mcp-tunnel-${{ matrix.component }}.md
+        run: |
+          set -euo pipefail
+          nix shell --inputs-from . nixpkgs#nodejs --command \
+            python3 scripts/upstream_pins.py propose "${{ matrix.component }}" --apply --body "$BODY"
+          if git diff --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Guard changed files
+        if: ${{ steps.bump.outputs.changed == 'true' }}
+        run: |
+          set -euo pipefail
+          unexpected="$(git diff --name-only | grep -vxE 'config/home-mcp-tunnel/(pins\.json|package\.json|package-lock\.json)' || true)"
+          if [ -n "$unexpected" ]; then
+            echo "unexpected changes: $unexpected" >&2
+            exit 1
+          fi
+
+      - name: Validate pin contracts
+        if: ${{ steps.bump.outputs.changed == 'true' }}
+        run: nix develop --command python3 -m pytest tests/python/test_home_mcp_tunnel.py tests/python/test_upstream_pins.py -q
+
+      - name: Create pull request
+        id: cpr
+        if: ${{ steps.bump.outputs.changed == 'true' }}
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1  # v8
+        with:
+          commit-message: "chore(home-mcp-tunnel): update ${{ matrix.component }} pin"
+          title: "chore(home-mcp-tunnel): update ${{ matrix.component }} pin"
+          branch: chore/update-home-mcp-${{ matrix.component }}
+          delete-branch: true
+          add-paths: |
+            config/home-mcp-tunnel/pins.json
+            config/home-mcp-tunnel/package.json
+            config/home-mcp-tunnel/package-lock.json
+          labels: |
+            dependencies
+            automated
+          body-path: ${{ runner.temp }}/home-mcp-tunnel-${{ matrix.component }}.md
+
+      - name: Dispatch independent PR CI
+        if: ${{ steps.cpr.outputs.pull-request-number != '' && (steps.cpr.outputs.pull-request-operation == 'created' || steps.cpr.outputs.pull-request-operation == 'updated') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_BRANCH: ${{ steps.cpr.outputs.pull-request-branch }}
+        run: gh workflow run test.yml --ref "$PR_BRANCH"

@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Run repository-owned Python MCPs from the locked declarative toolchain.
+# uv's cache is intentionally machine-local; no virtualenv is materialized in HOME.
+set -euo pipefail
+
+# Canonical root: WORKSTATIONKIT_ROOT; legacy DOTFILES_* consumers keep working; before the
+# checkout move the previous ~/dotfiles location is used (docs/WORKSTATION_CUTOVER.md).
+workstation_root="${WORKSTATIONKIT_ROOT:-${DOTFILES_ROOT:-${DOTFILES_DIR:-$HOME/workstationkit}}}"
+[[ -d "$workstation_root" ]] || workstation_root="$HOME/dotfiles"
+REQUIREMENTS="${workstation_root}/ai/runtime/mcp/requirements.txt"
+
+if [[ ! -f "${REQUIREMENTS}" ]]; then
+	echo "ERROR: MCP requirements not found: ${REQUIREMENTS}" >&2
+	exit 1
+fi
+
+export PATH="${HOME}/.nix-profile/bin:/etc/profiles/per-user/${USER:-$(id -un)}/bin:${HOME}/.local/bin:/usr/local/bin:/usr/bin:/bin${PATH:+:${PATH}}"
+
+exec uv run \
+	--no-project \
+	--no-managed-python \
+	--with-requirements "${REQUIREMENTS}" \
+	-- python "$@"

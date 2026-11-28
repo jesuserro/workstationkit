@@ -1,0 +1,7 @@
+EVENT	CHECKED	origin/main revision		1bcf938ac66c	approved Git revision verified
+EVENT	VALIDATED	nix flake check		passed	approved lock; no lock update
+EVENT	VALIDATED	home-wsl build		passed	activation package built
+EVENT	VALIDATED	office-wsl build		passed	activation package built
+EVENT	ACTIVATED	home-wsl generation	previous generation	active (verified)	rollback guard retained
+EVENT	UNCHANGED	relevant Home Manager packages			no verified version changes in generation diff
+EXIT	0

@@ -1,0 +1,497 @@
+# Makefile.tests - Testing targets for dotfiles
+# Include from root Makefile: include tests/Makefile.tests
+
+TESTS_DIR := $(shell dirname $(abspath $(lastword $(MAKEFILE_LIST))))
+DOTFILES_DIR := $(TESTS_DIR)/..
+
+BATS_DIR := $(TESTS_DIR)/bats
+BATS_HELPERS := $(BATS_DIR)/helpers/common.bash
+
+# Zsh scripts are valid repo-owned scripts, but ShellCheck does not support the
+# dialect; validate them with zsh -n instead.
+ZSH_SCRIPTS := $(shell find $(DOTFILES_DIR)/zsh -name '*.zsh' -type f 2>/dev/null || true)
+SHELLCHECK_EXCLUDED_SCRIPTS := $(ZSH_SCRIPTS)
+
+# Shell scripts to lint (dotfiles-owned only, excludes third-party/vendor).
+SHELL_SCRIPTS_ALL := $(shell find $(DOTFILES_DIR) -name '*.sh' -type f | grep -v '/\.git/' | grep -v '/\.venv/' | grep -v '/node_modules/' | grep -v '/vendor/' | grep -v '/__pycache__/')
+SHELL_SCRIPTS := $(filter-out $(SHELLCHECK_EXCLUDED_SCRIPTS),$(SHELL_SCRIPTS_ALL))
+SHELL_LAUNCHERS := $(shell find $(DOTFILES_DIR)/bin -type f \( -name 'mcp-*-launcher' -o -name 'playwright-docker' \) 2>/dev/null || true)
+GIT_HOOKS := $(shell find $(DOTFILES_DIR)/.githooks -type f 2>/dev/null || true)
+PROMPT_LAUNCHERS := $(shell find $(DOTFILES_DIR)/local/bin -name 'prompt-*' -type f 2>/dev/null || true)
+AI_PROMPT_CLI := $(wildcard $(DOTFILES_DIR)/local/bin/ai-prompt)
+SHELL_TESTS := $(shell find $(TESTS_DIR) -name '*.bats' -type f | grep -v '/\.git/')
+YAML_FILES := $(shell find $(DOTFILES_DIR) \( -name '*.yaml' -o -name '*.yml' \) -type f | grep -v '/\.git/' | grep -v '/\.venv/' | grep -v '/node_modules/' | grep -v '/vendor/' | grep -v '/__pycache__/' | grep -v '/secrets\.sops\.yaml$$')
+GITHUB_WORKFLOWS := $(shell find $(DOTFILES_DIR)/.github/workflows \( -name '*.yaml' -o -name '*.yml' \) -type f 2>/dev/null || true)
+OSV_INPUTS := $(shell find $(DOTFILES_DIR) \( -name 'package-lock.json' -o -name 'pnpm-lock.yaml' -o -name 'yarn.lock' -o -name 'requirements*.txt' -o -name 'pyproject.toml' -o -name 'uv.lock' -o -name 'go.mod' -o -name 'Cargo.lock' -o -name 'composer.lock' \) -type f | grep -v '/\.git/' | grep -v '/\.venv/' | grep -v '/node_modules/' | grep -v '/vendor/' | grep -v '/__pycache__/')
+
+# All shell files to lint
+SHELL_FILES := $(SHELL_SCRIPTS) $(SHELL_LAUNCHERS) $(GIT_HOOKS) $(PROMPT_LAUNCHERS) $(AI_PROMPT_CLI) $(SHELL_TESTS)
+
+# bats tests
+BATS_DIR := $(TESTS_DIR)/bats
+BATS_TESTS_MCP := $(wildcard $(BATS_DIR)/mcp/*.bats)
+BATS_TESTS_PROMPTS := $(wildcard $(BATS_DIR)/prompts/*.bats)
+BATS_TESTS_SYSTEM := $(wildcard $(BATS_DIR)/system/*.bats)
+
+# Color codes
+RED := \033[0;31m
+GREEN := \033[0;32m
+YELLOW := \033[1;33m
+BLUE := \033[0;34m
+NC := \033[0m
+
+.PHONY: test test-fast test-lint test-bats test-bats-fast fmt-shell help shell-audit-check bats-git-ai bats-prompts bats-gitnexus bats-git-hooks
+.PHONY: test-zsh test-system test-docs test-security test-validate-fast test-all test-pkc
+.PHONY: test-ci test-ci-main test-bats-ci bats-docs typecheck-python
+.PHONY: deps-check deps-install deps-actions bats-system bats-zsh bats-gitnexus test-deps-check
+.PHONY: quality-check security-check agent-validate agent-validate-audit agent-validate-full agent-validate-changed agent-validate-report ai-doctor lint-shellcheck lint-zsh lint-shfmt lint-yaml lint-actions security-gitleaks security-osv
+
+# ============================================
+# Installation
+# ============================================
+
+help:
+	@echo "WorkstationKit — one locked Nix/Home Manager workstation"
+	@echo ""
+	@echo "Read-only / validation:"
+	@echo "  make workstation-check       evaluate and build home + office without activation"
+	@echo "  make test-pkc                deterministic PKC ownership contracts"
+	@echo "  make test-bats-ci            retained shell/WSL/Windows behavior"
+	@echo "  make agent-validate-changed  validate the current diff"
+	@echo "  make gitnexus-status         inspect the shared code index"
+	@echo "  make agents-status          inspect agent CLI versions, paths, and ownership"
+	@echo "  make neon-readiness          Neon CLI/MCP status (PROBE=1: one read-only request)"
+	@echo "  make versions                read-only tool/version inventory"
+	@echo "  make versions-outdated       read-only APT/WinGet update candidates"
+	@echo "  make versions-report         offline full Markdown table (--before/--after JSON)"
+	@echo "  make project-versions        read-only own GitHub releases/tags"
+	@echo "  make versions-diff           compare against explicit inventory snapshot"
+	@echo "  make nix-drift               compare active CLIs with the exact Git lock"
+	@echo "  make maintenance-status      inspect last manual update run"
+	@echo "  make maintenance-report      reprint last sanitized maintenance report"
+	@echo "  make tooling-open            open latest existing tooling.md in Chrome (read-only)"
+	@echo "  make maintenance-dry-run     preview manual update stages"
+	@echo "  make ai-mcp-governance       validate generated static MCP configs"
+	@echo "  make secrets-check-ci        validate sops-nix declarations without decrypting"
+	@echo "  make secrets-check-input     validate the local encrypted input structure (INPUT=...)"
+	@echo ""
+	@echo "Human mutation gates:"
+	@echo "  make maintenance-run         manually update APT/Nix/WinGet after validation"
+	@echo "  make home-build NIX_HOME_PROFILE=jesus@home-wsl"
+	@echo "  ./result/activate            manual activation after inspecting a build"
+	@echo "  make bootstrap-os            minimal Ubuntu/WSL prerequisites"
+	@echo "  make update-windows          Windows/WinGet host boundary"
+	@echo ""
+	@echo "See docs/OPERATIONS_CHEATSHEET.md and docs/NIX_HOME_MANAGER.md."
+
+# Preflight: fail-fast for required test/lint deps
+# ============================================
+# Verifies that bats / shellcheck / shfmt / zsh are in PATH before invoking the
+# corresponding suites. The locked Nix development shell owns these tools.
+
+test-deps-check:
+	@missing=""; \
+	for cmd in bats shellcheck shfmt zsh; do \
+		if ! command -v $$cmd >/dev/null 2>&1; then \
+			if [ -z "$$missing" ]; then missing="$$cmd"; else missing="$$missing $$cmd"; fi; \
+		fi; \
+	done; \
+	if [ -n "$$missing" ]; then \
+		echo "Missing test dependency: $$missing"; \
+		echo "Run: nix develop"; \
+		exit 1; \
+	fi; \
+	echo "==> Test/lint dependencies present (bats, shellcheck, shfmt, zsh)"
+
+# ============================================
+# Linting
+# ============================================
+
+test-lint: lint-shellcheck lint-zsh lint-shfmt lint-yaml
+	@echo ""
+	@echo "$(GREEN)==>$(NC) Lint completed"
+
+shell-audit-check:
+	@bash $(DOTFILES_DIR)/scripts/shell-audit-check.sh
+
+quality-check: lint-shellcheck lint-zsh lint-shfmt lint-yaml lint-actions
+	@echo ""
+	@echo "$(GREEN)==>$(NC) Quality checks completed"
+
+security-check: security-gitleaks security-osv
+	@echo ""
+	@echo "$(GREEN)==>$(NC) Security checks completed (osv-scanner best-effort unless SECURITY_ONLINE=1)"
+
+agent-validate-audit: quality-check security-check
+	@echo ""
+	@echo "$(GREEN)==>$(NC) Agent validation audit completed"
+
+agent-validate:
+	@SECURITY_ONLINE="$(SECURITY_ONLINE)" AGENT_VALIDATE_VERBOSE="$(AGENT_VALIDATE_VERBOSE)" \
+		bash $(DOTFILES_DIR)/scripts/agent-validate-dotfiles.sh
+
+agent-validate-full: agent-validate agent-validate-audit
+	@echo ""
+	@echo "$(GREEN)==>$(NC) Full agent validation completed"
+
+agent-validate-report:
+	@AGENT_VALIDATE_TARGET="$(AGENT_VALIDATE_TARGET)" \
+		AGENT_VALIDATE_CMD="$(AGENT_VALIDATE_CMD)" \
+		AGENT_VALIDATE_REPORT_PATH="$(AGENT_VALIDATE_REPORT_PATH)" \
+		AGENT_VALIDATE_REPORT_DIR="$(AGENT_VALIDATE_REPORT_DIR)" \
+		bash $(DOTFILES_DIR)/scripts/agent-validate-report.sh
+
+agent-validate-changed:
+	@SECURITY_ONLINE="$(SECURITY_ONLINE)" bash $(DOTFILES_DIR)/scripts/agent-validate-changed.sh
+
+ai-doctor:
+	@echo "$(BLUE)==>$(NC) AI doctor: locked flake"
+	@$(MAKE) --no-print-directory nix-check
+	@echo ""
+	@echo "$(BLUE)==>$(NC) AI doctor: MCP governance"
+	@$(MAKE) --no-print-directory ai-mcp-governance
+	@echo ""
+	@echo "$(BLUE)==>$(NC) AI doctor: secret scan"
+	@$(MAKE) --no-print-directory security-gitleaks
+	@echo ""
+	@echo "$(GREEN)==>$(NC) AI doctor completed"
+
+lint-shellcheck:
+	@echo "$(BLUE)==>$(NC) Running shellcheck..."
+	@if ! command -v shellcheck >/dev/null 2>&1; then \
+		echo "Missing test dependency: shellcheck"; \
+		echo "Run: nix develop"; \
+		exit 1; \
+	fi
+	@shellcheck_warnings=0; \
+	for f in $(SHELL_FILES); do \
+		if shellcheck -x -S warning "$$f" 2>/dev/null; then \
+			echo "$(GREEN)  OK$(NC) $$f"; \
+		else \
+			echo "$(YELLOW)  WARN$(NC) $$f"; \
+			shellcheck_warnings=$$((shellcheck_warnings + 1)); \
+		fi; \
+	done; \
+	if [ $$shellcheck_warnings -gt 0 ]; then \
+		echo "$(YELLOW)==>$(NC) shellcheck: $$shellcheck_warnings file(s) with warnings"; \
+	else \
+		echo "$(GREEN)==>$(NC) shellcheck passed"; \
+	fi
+
+lint-zsh:
+	@echo "$(BLUE)==>$(NC) Running zsh syntax check..."
+	@if ! command -v zsh >/dev/null 2>&1; then \
+		echo "Missing test dependency: zsh"; \
+		echo "Run: nix develop"; \
+		exit 1; \
+	fi
+	@for f in $(ZSH_SCRIPTS); do \
+		zsh -n "$$f"; \
+		echo "$(GREEN)  OK$(NC) $$f"; \
+	done
+
+lint-shfmt:
+	@echo "$(BLUE)==>$(NC) Running shfmt check..."
+	@if ! command -v shfmt >/dev/null 2>&1; then \
+		echo "Missing test dependency: shfmt"; \
+		echo "Run: nix develop"; \
+		exit 1; \
+	fi
+	@unformatted=0; \
+	for f in $(SHELL_FILES); do \
+		diff="$$(shfmt -l "$$f" 2>/dev/null || true)"; \
+		if [ -n "$$diff" ]; then \
+			echo "$(YELLOW)  DIFF$(NC) $$f"; \
+			unformatted=$$((unformatted + 1)); \
+		fi; \
+	done; \
+	if [ $$unformatted -gt 0 ]; then \
+		echo "$(YELLOW)==>$(NC) shfmt: $$unformatted file(s) differ. Run: make fmt-shell"; \
+	else \
+		echo "$(GREEN)==>$(NC) shfmt passed"; \
+	fi
+
+lint-yaml:
+	@echo "$(BLUE)==>$(NC) Running yamllint..."
+	@if ! command -v yamllint >/dev/null 2>&1; then \
+		echo "Missing validation dependency: yamllint"; \
+		echo "Run: nix develop"; \
+		exit 1; \
+	fi
+	@if [ -z "$(YAML_FILES)" ]; then \
+		echo "$(YELLOW)==>$(NC) yamllint skipped: no YAML files found"; \
+	else \
+		yamllint -s $(YAML_FILES); \
+		echo "$(GREEN)==>$(NC) yamllint passed"; \
+	fi
+
+lint-actions:
+	@echo "$(BLUE)==>$(NC) Running actionlint..."
+	@if [ -z "$(GITHUB_WORKFLOWS)" ]; then \
+		echo "$(YELLOW)==>$(NC) actionlint skipped: no GitHub Actions workflows found"; \
+	elif ! command -v actionlint >/dev/null 2>&1; then \
+		echo "Missing validation dependency: actionlint"; \
+		echo "Run: nix develop"; \
+		exit 1; \
+	else \
+		actionlint -shellcheck= $(GITHUB_WORKFLOWS); \
+		echo "$(GREEN)==>$(NC) actionlint passed"; \
+	fi
+
+security-gitleaks:
+	@echo "$(BLUE)==>$(NC) Running gitleaks working-tree scan (git-visible paths)..."
+	@bash $(DOTFILES_DIR)/scripts/security-gitleaks-scan.sh
+	@echo "$(GREEN)==>$(NC) gitleaks passed"
+
+security-osv:
+	@bash $(DOTFILES_DIR)/scripts/security-osv-scan.sh
+
+fmt-shell:
+	@echo "$(BLUE)==>$(NC) Formatting shell scripts with shfmt..."
+	@if ! command -v shfmt &>/dev/null; then \
+		echo "$(RED)==>$(NC) shfmt not installed. Run: nix develop"; \
+		exit 1; \
+	fi
+	@formatted=0; \
+	for f in $(SHELL_FILES); do \
+		if ! shfmt -l "$$f" >/dev/null 2>&1; then \
+			shfmt -w "$$f"; \
+			echo "$(BLUE)  fmt$(NC) $$f"; \
+			formatted=$$((formatted + 1)); \
+		fi; \
+	done; \
+	if [ $$formatted -gt 0 ]; then \
+		echo "$(GREEN)==>$(NC) Formatted $$formatted file(s)"; \
+	else \
+		echo "$(GREEN)==>$(NC) All files already formatted"; \
+	fi
+
+# ============================================
+# Bats tests (human-readable output)
+# ============================================
+
+test-bats: test-deps-check bats-helpers bats-mcp bats-git-ai bats-git-hooks bats-prompts bats-system
+	@echo ""
+	@echo "$(GREEN)==>$(NC) Bats tests passed"
+
+test-bats-fast: test-deps-check bats-helpers bats-mcp bats-git-ai bats-git-hooks bats-prompts bats-system
+	@echo ""
+	@echo "$(GREEN)==>$(NC) Fast bats tests passed"
+
+bats-helpers:
+	@echo "$(BLUE)==>$(NC) Checking bats helpers..."
+	@if [ ! -f "$(BATS_HELPERS)" ]; then \
+		echo "$(RED)==>$(NC) Helpers not found at $(BATS_HELPERS)"; \
+		exit 1; \
+	fi
+	@echo "$(GREEN)==>$(NC) Helpers OK"
+
+bats-mcp: bats-filesystem bats-git bats-governance
+	@echo "$(GREEN)==>$(NC) MCP tests passed"
+
+bats-filesystem:
+	@echo "$(BLUE)==>$(NC) Running filesystem-launcher tests..."
+	@$(call run_bats,$(BATS_DIR)/mcp/filesystem-launcher.bats)
+
+bats-git:
+	@echo "$(BLUE)==>$(NC) Running git-launcher tests..."
+	@$(call run_bats,$(BATS_DIR)/mcp/git-launcher.bats)
+	@echo "$(BLUE)==>$(NC) Running main-primary Git helper tests..."
+	@$(call run_bats,$(BATS_DIR)/git-tools/main-primary.bats)
+
+bats-governance:
+	@echo "$(BLUE)==>$(NC) Running validate-governance tests..."
+	@$(call run_bats,$(BATS_DIR)/mcp/validate-governance.bats)
+
+bats-git-ai:
+	@echo "$(BLUE)==>$(NC) Running git-ai-author tests..."
+	@$(call run_bats,$(BATS_DIR)/git-ai-author.bats)
+
+bats-prompts:
+	@echo "$(BLUE)==>$(NC) Running prompt launcher tests..."
+	@$(call run_bats,$(BATS_DIR)/prompts/prompt-launchers.bats)
+
+bats-system: bats-zsh
+	@echo "$(BLUE)==>$(NC) Running retained system/WSL/Windows tests..."
+	@$(call run_bats,$(BATS_TESTS_SYSTEM))
+
+bats-gitnexus:
+	@echo "$(BLUE)==>$(NC) Running GitNexus operational status tests..."
+	@$(call run_bats,$(BATS_DIR)/gitnexus/gitnexus-status.bats)
+	@echo "$(BLUE)==>$(NC) Running GitNexus MCP diagnostics tests..."
+	@$(call run_bats,$(BATS_DIR)/gitnexus/mcp-diagnostics.bats)
+	@echo "$(BLUE)==>$(NC) Running GitNexus dotfiles analyze policy tests..."
+	@$(call run_bats,$(BATS_DIR)/gitnexus/analyze-dotfiles-policy.bats)
+	@$(call run_bats,$(BATS_DIR)/gitnexus/refresh-if-stale.bats)
+	@$(call run_bats,$(BATS_DIR)/gitnexus/index-concurrency.bats)
+	@echo "$(BLUE)==>$(NC) Running GitNexus alias tests..."
+	@$(call run_bats,$(BATS_DIR)/zsh/gitnexus_aliases.bats)
+
+bats-git-hooks:
+	@echo "$(BLUE)==>$(NC) Running repository Git hook tests..."
+	@$(call run_bats,$(BATS_DIR)/git-hooks/hooks.bats)
+
+bats-docs:
+	@echo "$(BLUE)==>$(NC) Running retained documentation contract tests..."
+	@$(call run_bats,$(wildcard $(BATS_DIR)/docs/*.bats))
+
+bats-zsh:
+	@echo "$(BLUE)==>$(NC) Running retained user Zsh behavior tests..."
+	@$(call run_bats,$(wildcard $(BATS_DIR)/zsh/*.bats))
+
+# ============================================
+# CI targets (human-readable GitHub Actions subset)
+# ============================================
+
+# GitHub Actions PR aggregate: deterministic contracts, retained Bats, lint,
+# sops-nix structure, and local secret scanning.
+test-ci: test-pkc typecheck-python quality-check test-bats-ci secrets-check-ci test-security
+	@echo ""
+	@echo "$(GREEN)==>$(NC) CI tests completed"
+
+# Incremental strict CI gate on a production Python module (expand scope after
+# baseline is clean). Both tools are Nix-owned; do not download via pip or npm.
+typecheck-python:
+	@command -v ty >/dev/null 2>&1 || { echo 'Missing ty: run nix develop' >&2; exit 1; }
+	@command -v pyright >/dev/null 2>&1 || { echo 'Missing pyright: run nix develop' >&2; exit 1; }
+	@ty check scripts/maintenance/tooling_open.py
+	@pyright --project pyrightconfig.json
+
+# Post-merge main sentinel: properties uniquely valuable on the exact main SHA after PR validation.
+# Avoids duplicating the full test-ci suite on every push to main (Actions minutes).
+test-ci-main: lint-actions secrets-check-ci test-security
+	@echo ""
+	@echo "$(GREEN)==>$(NC) Main CI sentinel completed"
+
+test-bats-ci: bats-helpers bats-filesystem bats-git bats-governance bats-gitnexus bats-git-hooks bats-docs bats-system
+
+# ============================================
+# Canonical validation matrix (non-destructive)
+# See docs/VALIDATION_MATRIX.md
+# ============================================
+
+test-zsh: bats-zsh
+
+test-system: bats-system
+
+test-docs: bats-docs
+
+# PKC contracts: pytest preferred for deterministic file/process ownership.
+test-pkc:
+	@echo "$(BLUE)==>$(NC) Running PKC toolchain pytest suite..."
+	@python3 -m pytest \
+		"$(CURDIR)/tests/python/test_pkc_toolchain.py" \
+		"$(CURDIR)/tests/python/test_astral_binary_source.py" \
+		"$(CURDIR)/tests/python/test_astral_pins_updater.py" \
+		"$(CURDIR)/tests/python/test_astral_daily_proposals.py" \
+		"$(CURDIR)/tests/python/test_astral_automerge.py" \
+		"$(CURDIR)/tests/python/test_public_ci.py" \
+		"$(CURDIR)/tests/python/test_public_source_hardening.py" \
+		"$(CURDIR)/tests/python/test_memex_reviewr_pins.py" \
+		"$(CURDIR)/tests/python/test_opencode_go_smoke.py" \
+		"$(CURDIR)/tests/python/test_neon_readiness.py" \
+		"$(CURDIR)/tests/python/test_agent_runtime_health.py" \
+		"$(CURDIR)/tests/python/test_auth_lifecycle.py" \
+		"$(CURDIR)/tests/python/test_mcp_remote.py" \
+		"$(CURDIR)/tests/python/test_pi_go_auth_persistence.py" \
+		"$(CURDIR)/tests/python/test_secrets_input.py" \
+		"$(CURDIR)/tests/python/test_privacy_sanitization.py" \
+		"$(CURDIR)/tests/python/test_pkc_wave6.py" \
+		"$(CURDIR)/tests/python/test_pkc_firstmate_health.py" \
+		"$(CURDIR)/tests/python/test_pkc_firstmate_delivery.py" \
+		"$(CURDIR)/tests/python/test_pkc_firstmate_bootstrap.py" \
+		"$(CURDIR)/tests/python/test_agents_status.py" \
+		"$(CURDIR)/tests/python/test_devxkit_consumer_inventory.py" \
+		"$(CURDIR)/tests/python/test_devxkit_delegators.py" \
+		"$(CURDIR)/tests/python/test_versions_inventory.py" \
+		"$(CURDIR)/tests/python/test_tooling_report.py" \
+		"$(CURDIR)/tests/python/test_runtime_report.py" \
+		"$(CURDIR)/tests/python/test_tooling_open.py" \
+		"$(CURDIR)/tests/python/test_manual_maintenance.py" \
+		"$(CURDIR)/tests/python/test_maintenance_preflight.py" \
+		"$(CURDIR)/tests/python/test_project_versions.py" \
+		"$(CURDIR)/tests/python/test_treehouse_release_bump.py" \
+		"$(CURDIR)/tests/python/test_nix_drift.py" \
+		"$(CURDIR)/tests/python/test_nix_pr_versions.py" \
+		"$(CURDIR)/tests/python/test_forge_payload_shell_safety.py" \
+		"$(CURDIR)/tests/python/test_windows_gh_shadow.py" \
+		"$(CURDIR)/tests/python/test_workstation_docker.py" \
+		"$(CURDIR)/tests/python/test_windows_maintenance_diagnosis.py" \
+		"$(CURDIR)/tests/python/test_windows_technology_mismatch.py" \
+		"$(CURDIR)/tests/python/test_chatgpt_reverification.py" \
+		"$(CURDIR)/tests/python/test_windows_update_exit.py" \
+		"$(CURDIR)/tests/python/test_shell_completion.py" \
+		"$(CURDIR)/tests/python/test_herdr_admin.py" \
+		"$(CURDIR)/tests/python/test_home_mcp_tunnel.py" \
+		"$(CURDIR)/tests/python/test_upstream_pins.py" \
+		-q
+
+test-security: security-gitleaks
+
+test-validate-fast: test-pkc test-zsh test-docs
+	@echo ""
+	@echo "$(GREEN)========================================"
+	@echo "Canonical fast validation passed"
+	@echo "========================================$(NC)"
+
+test-all: test-pkc test-zsh test-system test-docs test-security
+	@echo ""
+	@echo "$(GREEN)========================================"
+	@echo "Full safe validation suite passed"
+	@echo "========================================$(NC)"
+
+# ============================================
+# Combined tests
+# ============================================
+
+test: test-deps-check test-lint test-bats
+	@echo ""
+	@echo "$(GREEN)========================================"
+	@echo "All tests passed"
+	@echo "========================================$(NC)"
+
+deps-check:
+	@bash $(DOTFILES_DIR)/scripts/check-system-deps.sh $(DEPS_CHECK_ARGS)
+
+deps-install:
+	@bash $(DOTFILES_DIR)/scripts/install-system-packages.sh $(DEPS_INSTALL_ARGS)
+
+deps-actions:
+	@bash $(DOTFILES_DIR)/scripts/show-system-deps-actions.sh $(DEPS_ACTION_ARGS)
+
+test-fast: test-deps-check test-lint test-bats-fast
+	@echo ""
+	@echo "$(GREEN)========================================"
+	@echo "Fast tests passed"
+	@echo "========================================$(NC)"
+
+# Helper functions
+# ============================================
+
+define run_bats
+	@if command -v bats &>/dev/null; then \
+		DOTFILES_DIR="$(DOTFILES_DIR)" bats $(1); \
+	elif [ -x "$(HOME)/.local/bin/bats" ]; then \
+		DOTFILES_DIR="$(DOTFILES_DIR)" $$HOME/.local/bin/bats $(1); \
+	else \
+		echo "$(RED)==>$(NC) bats not installed. Run: nix develop"; \
+		exit 1; \
+	fi
+endef
+
+define run_bats_ci
+	@if command -v bats &>/dev/null; then \
+		DOTFILES_DIR="$(DOTFILES_DIR)" bats --timing --formatter junit $(1) 2>&1 || { \
+			echo "$(RED)==>$(NC) Test failed"; \
+			exit 1; \
+		}; \
+	elif [ -x "$(HOME)/.local/bin/bats" ]; then \
+		DOTFILES_DIR="$(DOTFILES_DIR)" $$HOME/.local/bin/bats --timing --formatter junit $(1) 2>&1 || { \
+			echo "$(RED)==>$(NC) Test failed"; \
+			exit 1; \
+		}; \
+	else \
+		echo "$(RED)==>$(NC) bats not installed. Run: nix develop"; \
+		exit 1; \
+	fi
+endef

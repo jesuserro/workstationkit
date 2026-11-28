@@ -1,0 +1,20 @@
+---
+description: Convenciones para editar el archivo aliases
+globs: aliases
+alwaysApply: false
+---
+
+# Convenciones para aliases
+
+Al editar el archivo `aliases`, mantener estas convenciones.
+
+## Estilo general
+
+- Un alias por línea, con comillas dobles cuando el valor contenga espacios o rutas.
+- Rutas al repo: preferir `${WORKSTATIONKIT_ROOT:-$HOME/workstationkit}/...` según el contexto del alias.
+- No añadir funciones de mantenimiento del sistema aquí; el flujo diario es `dotfiles-update` (ver [docs/UPDATE.md](docs/UPDATE.md)).
+
+## Nombres
+
+- Prefijos descriptivos: `git*`, `docker*`, etc.
+- Evitar alias que colisionen con comandos del sistema o binarios en `~/.local/bin`.

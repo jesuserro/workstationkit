@@ -1,0 +1,3 @@
+OUT	inventory probe failed
+EVENT	WARN	tooling report		unknown/not verified	post-maintenance inventory unavailable; no transition claimed
+EXIT	0

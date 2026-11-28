@@ -1,0 +1,4 @@
+EVENT	CHECKED	origin/main revision		1bcf938ac66c	approved Git revision verified
+EVENT	VALIDATED	nix flake check		passed	approved lock; no lock update
+EVENT	UNCHANGED	relevant Home Manager packages			no verified version changes
+EXIT	0

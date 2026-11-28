@@ -1,0 +1,186 @@
+model = "gpt-5.6-sol"
+model_reasoning_effort = "medium"
+
+# Codex internal logs (keep separate from your ETL logs/)
+log_dir = "~/.codex-logs"
+
+# ─────────────────────────────────────────────
+# MCP: Excalidraw (diagramas)
+# ─────────────────────────────────────────────
+
+[mcp_servers.excalidraw_canvas]
+command = "docker"
+args = ["run", "-i", "--rm", "-e", "EXPRESS_SERVER_URL=http://host.docker.internal:3210", "-e", "ENABLE_CANVAS_SYNC=true", "-e", "EXCALIDRAW_EXPORT_DIR=/workspace/excalidraw", "--mount", "type=bind,src=/mnt/c/Users/jesus/Documents/vault/excalidraw,dst=/workspace/excalidraw", "ghcr.io/yctimlin/mcp_excalidraw:latest"]
+enabled = true
+
+[mcp_servers.context7]
+command = "npx"
+args = ["-y", "@upstash/context7-mcp"]
+enabled = true
+
+[mcp_servers.context7.env]
+PATH = "/home/jesus/.nix-profile/bin:/etc/profiles/per-user/jesus/bin:/home/jesus/.local/bin:/usr/local/bin:/usr/bin:/bin"
+
+[mcp_servers.docker]
+command = "docker.exe"
+args = ["mcp", "gateway", "run"]
+enabled = true
+
+[mcp_servers.grafana]
+command = "/home/jesus/.local/bin/mcp-grafana-launcher"
+args = []
+enabled = true
+
+[mcp_servers.opentelemetry]
+command = "uvx"
+args = ["--with", "opentelemetry-semantic-conventions-ai==0.4.13", "opentelemetry-mcp"]
+enabled = true
+
+[mcp_servers.opentelemetry.env]
+BACKEND_TYPE = "tempo"
+BACKEND_URL = "http://localhost:3200"
+PATH = "/home/jesus/.nix-profile/bin:/etc/profiles/per-user/jesus/bin:/home/jesus/.local/bin:/usr/local/bin:/usr/bin:/bin"
+
+[mcp_servers.github]
+command = "/usr/bin/bash"
+args = ["-lc", "exec /home/jesus/.local/bin/codex-mcp-github"]
+enabled = true
+
+[mcp_servers.fetch]
+command = "uvx"
+args = ["mcp-server-fetch"]
+enabled = true
+
+[mcp_servers.fetch.env]
+PATH = "/home/jesus/.nix-profile/bin:/etc/profiles/per-user/jesus/bin:/home/jesus/.local/bin:/usr/local/bin:/usr/bin:/bin"
+
+[mcp_servers.gitnexus]
+command = "/home/jesus/.local/bin/mcp-gitnexus-launcher"
+args = []
+enabled = true
+
+[mcp_servers.serena]
+command = "uvx"
+args = ["--from", "serena-agent==1.7.0", "serena", "start-mcp-server", "--project-from-cwd", "--context", "codex"]
+enabled = true
+
+[mcp_servers.serena.env]
+PATH = "/home/jesus/.nix-profile/bin:/etc/profiles/per-user/jesus/bin:/home/jesus/.local/bin:/usr/local/bin:/usr/bin:/bin"
+
+[mcp_servers.filesystem]
+command = "/home/jesus/.local/bin/mcp-filesystem-launcher"
+args = []
+enabled = true
+
+[mcp_servers.git]
+command = "/home/jesus/.local/bin/mcp-git-launcher"
+args = []
+enabled = true
+
+[mcp_servers.sequential-thinking]
+command = "npx"
+args = ["-y", "@modelcontextprotocol/server-sequential-thinking"]
+enabled = true
+
+[mcp_servers.sequential-thinking.env]
+PATH = "/home/jesus/.nix-profile/bin:/etc/profiles/per-user/jesus/bin:/home/jesus/.local/bin:/usr/local/bin:/usr/bin:/bin"
+
+[mcp_servers.obsidian]
+command = "npx"
+args = ["-y", "@bitbonsai/mcpvault", "/mnt/c/Users/jesus/Documents/vault"]
+enabled = true
+
+[mcp_servers.obsidian.env]
+PATH = "/home/jesus/.nix-profile/bin:/etc/profiles/per-user/jesus/bin:/home/jesus/.local/bin:/usr/local/bin:/usr/bin:/bin"
+
+[mcp_servers.playwright]
+command = "npx"
+args = ["-y", "@executeautomation/playwright-mcp-server"]
+enabled = true
+
+[mcp_servers.playwright.env]
+PATH = "/home/jesus/.nix-profile/bin:/etc/profiles/per-user/jesus/bin:/home/jesus/.local/bin:/usr/local/bin:/usr/bin:/bin"
+
+[mcp_servers.postgres]
+command = "/home/jesus/.local/bin/mcp-postgres-launcher"
+args = []
+enabled = true
+
+[mcp_servers.neon]
+url = "https://mcp.neon.tech/mcp?readonly=true"
+scopes = ["read"]
+enabled = true
+
+[mcp_servers.trino]
+command = "/home/jesus/.local/bin/mcp-python-launcher"
+args = ["-m", "trino_mcp"]
+enabled = true
+
+[mcp_servers.trino.env]
+AUTH_METHOD = "NONE"
+TRINO_CATALOG = "iceberg"
+TRINO_HOST = "localhost"
+TRINO_HTTP_SCHEME = "http"
+TRINO_PORT = "8080"
+TRINO_USER = "admin"
+
+[mcp_servers.dagster]
+command = "/home/jesus/.local/bin/mcp-python-launcher"
+args = ["/home/jesus/workstationkit/ai/runtime/mcp/servers/dagster/server.py"]
+enabled = true
+
+[mcp_servers.dagster.env]
+DAGSTER_GRAPHQL_URL = "http://localhost:3000/graphql"
+DAGSTER_TIMEOUT_SECONDS = "30"
+
+[mcp_servers.minio]
+command = "/home/jesus/.local/bin/mcp-minio-launcher"
+args = []
+enabled = true
+
+[mcp_servers.tempo]
+command = "/home/jesus/.local/bin/mcp-python-launcher"
+args = ["/home/jesus/workstationkit/ai/runtime/mcp/servers/tempo/server.py"]
+enabled = true
+
+[mcp_servers.tempo.env]
+TEMPO_BASE_URL = "http://localhost:3200"
+TEMPO_TIMEOUT_SECONDS = "30"
+
+[mcp_servers.loki]
+command = "/home/jesus/.local/bin/mcp-python-launcher"
+args = ["/home/jesus/workstationkit/ai/runtime/mcp/servers/loki/server.py"]
+enabled = true
+
+[mcp_servers.loki.env]
+LOKI_BASE_URL = "http://localhost:3100"
+LOKI_TIMEOUT_SECONDS = "30"
+
+[mcp_servers.prometheus]
+command = "/home/jesus/.local/bin/mcp-python-launcher"
+args = ["/home/jesus/workstationkit/ai/runtime/mcp/servers/prometheus/server.py"]
+enabled = true
+
+[mcp_servers.prometheus.env]
+PROMETHEUS_TIMEOUT_SECONDS = "15"
+PROMETHEUS_URL = "http://localhost:9090"
+
+[plugins."github@openai-curated"]
+enabled = true
+
+
+[projects."/home/jesus/workstationkit"]
+trust_level = "trusted"
+
+# Legacy checkout location: kept until the human cutover finishes (docs/WORKSTATION_CUTOVER.md).
+[projects."/home/jesus/dotfiles"]
+trust_level = "trusted"
+
+[projects."/home/jesus/.local/share/firstmate-src"]
+trust_level = "trusted"
+
+[projects."/home/jesus/.local/state/firstmate/dotfiles/projects/dotfiles"]
+trust_level = "trusted"
+
+# Additional exact project trust belongs only in mutable ~/.codex/config.toml.
+# See docs/PROFILES.md; never trust a parent directory to cover local worktrees.

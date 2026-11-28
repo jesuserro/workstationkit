@@ -1,0 +1,8 @@
+{
+  "include": [
+    "scripts/maintenance/tooling_open.py"
+  ],
+  "typeCheckingMode": "basic",
+  "pythonVersion": "3.12",
+  "reportMissingImports": "warning"
+}
