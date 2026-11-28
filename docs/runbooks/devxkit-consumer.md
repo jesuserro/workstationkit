@@ -27,6 +27,10 @@ orchestration protocol. Do not edit the upstream checkout from this repository.
   switches the same `uv tool` owner. Apply `devxkit skills install` only after a conflict-free
   preview.
 
+The active baseline is DevXKit **v1.0.1** at commit
+`da65ccd6128baaa08f919898e77c8819141f2515`. The v0.9.15 launch baseline remains
+historical rollout context, not an accepted executable minimum.
+
 ## Active surfaces
 
 - Home Manager publishes thin `agent-status`/`agent-tail` wrappers and the GitNexus diagnostic

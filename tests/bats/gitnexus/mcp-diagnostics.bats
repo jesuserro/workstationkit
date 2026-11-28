@@ -31,7 +31,7 @@ bats_require_minimum_version 1.5.0
 
 # gnx-mcp-status.sh / gnx-mcp-dedupe.sh are thin DevXKit delegators since the
 # v1.0.75 cutover: their process-listing behavior is owned and tested upstream
-# by DevXKit v0.9.15, and the delegation contract itself is covered by
+# by DevXKit v1.0.1, and the delegation contract itself is covered by
 # tests/python/test_devxkit_delegators.py. Only the script-level invariants that
 # stay Dotfiles-owned are asserted here.
 
@@ -56,7 +56,7 @@ bats_require_minimum_version 1.5.0
 			bash -c "cd '${repo}' && bash '${script}'"
 		[[ "${status}" -eq 1 ]]
 		[[ "${output}" == *"DevXKit CLI not found on PATH"* ]]
-		[[ "${output}" == *"; refusing (cutover 0.9.15"* ]]
+		[[ "${output}" == *"; refusing (cutover 1.0.1"* ]]
 	done
 }
 

@@ -1,4 +1,4 @@
-# Declarative DevXKit repository inventory (DevXKit v0.9.15 schema 1).
+# Declarative DevXKit repository inventory (DevXKit v1.0.1, schema 1).
 # Materialized by Home Manager on the home-wsl profile ONLY, non-forced:
 # an existing ~/.config/devxkit/repos.toml wins and activation fails closed.
 # Canonical self entry is WorkstationKit at ~/workstationkit (the pre-cutover ~/dotfiles entry of an
