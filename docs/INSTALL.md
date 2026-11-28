@@ -50,6 +50,27 @@ The v1 workstation is a locked Nix flake with Home Manager profiles for `jesus@h
    github-identity-check --offline --warn-only
    ```
 
+## GitHub HTTPS credentials
+
+The managed Git config clears inherited helpers for `https://github.com` and
+scopes `!gh auth git-credential` to that host. It reuses GitHub CLI's native
+mutable authentication store; Home Manager does not copy, print or create
+credentials. This supports
+HTTPS repository origins even when `gh config get git_protocol -h github.com`
+is set to `ssh`; that preference only controls URLs selected by GitHub CLI.
+
+Before activation, diagnose without changing auth or Git config:
+
+```bash
+gh config get git_protocol -h github.com
+git config --show-origin --get-all credential.https://github.com.helper
+```
+
+If the declarative profile is intentionally not being activated, an operator
+who has already authenticated GitHub CLI may explicitly run
+`gh auth setup-git --hostname github.com`. That command changes Git config and
+is not part of build or validation gates.
+
 ## Boundaries
 
 Home Manager does not install Nix, configure WSL or Windows, install Docker Desktop, manage Azure CLI host repositories, or activate itself automatically. Those remain explicit host or human steps. Mutable authentication and agent state remains under local runtime directories and is never copied into the repository.

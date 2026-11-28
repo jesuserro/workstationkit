@@ -10,7 +10,7 @@ scripts/gnx-mcp-status.sh    # thin DevXKit delegator: fails closed exit 1
 scripts/gnx-mcp-dedupe.sh    # suggestions only; never kills; same delegation
 ```
 
-The two `gnx-mcp-*` scripts exec the pinned DevXKit CLI (≥0.9.15,
+The two `gnx-mcp-*` scripts exec the pinned DevXKit CLI (≥1.0.1,
 [pinned consumer cutover](runbooks/devxkit-consumer.md)); with an older or
 missing `devxkit` they refuse with the human pin-upgrade command instead of
 running a legacy copy.

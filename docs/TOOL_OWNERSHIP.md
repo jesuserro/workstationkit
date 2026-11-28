@@ -3,7 +3,7 @@
 Each active surface has one owner. WorkstationKit owns workstation infrastructure;
 DevXKit is the independent Apache-2.0 Harness Engineering product for portable
 development operations, context, delivery and reusable skills. Its canonical
-[upstream ownership contract](https://github.com/jesuserro/devxkit/blob/4ad367aaa3654ef806386aba7a903b9236e9a37a/docs/ownership.md)
+[upstream ownership contract](https://github.com/jesuserro/devxkit/blob/da65ccd6128baaa08f919898e77c8819141f2515/docs/ownership.md)
 does not impose an orchestration protocol.
 The active [consumer contract](runbooks/devxkit-consumer.md) defines the
 installation pin and compatibility boundary.
@@ -25,11 +25,11 @@ installation pin and compatibility boundary.
 | WSL/Windows and WinGet | Windows host scripts | Outside Linux user profile |
 | Docker Desktop and Azure CLI host integration | Explicit installers | OS/vendor boundary |
 | GitNexus binary installation, MCP configuration | WorkstationKit | Host ownership; Nix does not currently package GitNexus |
-| GitNexus cross-project status/refresh, per-index concurrency and MCP diagnostics | DevXKit | Use `devxkit gitnexus status --all` and explicit `refresh`; Dotfiles mcp-status/mcp-dedupe delegate and fail closed below 0.9.15 |
+| GitNexus cross-project status/refresh, per-index concurrency and MCP diagnostics | DevXKit | Use `devxkit gitnexus status --all` and explicit `refresh`; Dotfiles mcp-status/mcp-dedupe delegate and fail closed below 1.0.1 |
 | WorkstationKit-specific GitNexus host checks and post-commit policy | WorkstationKit | Retained local refresh/pending helpers and shared libraries still serve the host/hook contracts; overlap is documented in the historical adoption record, not a second cross-project service |
 | Portable skills, context and delivery | DevXKit | Explicit package-owned `devxkit-*` skills distribution; project-local data stays with each consumer; no copy in Dotfiles |
-| Agent process status and transcript tail | DevXKit via thin Home Manager delegators (minimum ≥0.9.15, fail closed) | [active cutover record](runbooks/devxkit-consumer.md); runtime auth and machine readiness remain Dotfiles |
-| Independent DevXKit package | Single user-level `uv tool` git pin; human upgrade command only | Canonical v0.9.15 launch SHA pinned; v0.9.15 consumer baseline ([cutover and rollback](runbooks/devxkit-consumer.md)); future upgrades require human authority; no secret in Nix/CI, no second copy, no retired DIL bootstrap |
+| Agent process status and transcript tail | DevXKit via thin Home Manager delegators (minimum ≥1.0.1, fail closed) | [active consumer contract](runbooks/devxkit-consumer.md); runtime auth and machine readiness remain Dotfiles |
+| Independent DevXKit package | Single user-level `uv tool` git pin; human upgrade command only | Canonical v1.0.1 commit pinned; v1.0.1 consumer baseline ([upgrade and rollback](runbooks/devxkit-consumer.md)); future upgrades require human authority; no secret in Nix/CI, no second copy, no retired DIL bootstrap |
 | Authentication, caches, sessions, FirstMate/Treehouse state | Runtime tools and local machine | Mutable and untracked |
 | HOME Desktop Commander WSL (stdio DC via OpenAI Secure MCP Tunnel) | Home Manager `services.home-mcp-tunnel` on home-wsl only; runtimes pinned in `config/home-mcp-tunnel/pins.json` | Private `runtime.env` stays local; DC Remote is retired; [operator runbook](runbooks/home-mcp-tunnel.md) |
 

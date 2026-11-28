@@ -104,8 +104,12 @@
 [user]
 	useConfigOnly = true
 # Set user.name and user.email in ~/.gitconfig.local or repository-local config.
-# Credential helpers are selected locally; do not enable plaintext storage by default.
+# GitHub HTTPS delegates only to the native GitHub CLI credential store below.
+# Other hosts remain local choices; never enable plaintext storage by default.
 # Machine-specific [safe] directory entries belong in ~/.gitconfig.local (included above).
+[credential "https://github.com"]
+	helper =
+	helper = !gh auth git-credential
 [filter "lfs"]
 	required = true
 	clean = git-lfs clean -- %f

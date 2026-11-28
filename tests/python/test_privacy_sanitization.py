@@ -1,5 +1,6 @@
 """Public configuration boundaries; private identifier blacklists stay outside this tree."""
 import re
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -46,6 +47,48 @@ def test_managed_git_identity_is_local_only():
     assert not re.search(r'(?m)^HUMAN_(NAME|EMAIL)=', wrapper)
     assert "config --get user.name" in wrapper
     assert "config --get user.email" in wrapper
+
+
+def test_github_https_uses_only_host_scoped_native_gh_credentials():
+    path = ROOT / "config/home/gitconfig"
+    gitconfig = path.read_text(encoding="utf-8")
+    assert re.search(
+        r'(?ms)^\[credential "https://github\.com"\]\s+'
+        r'helper\s*=\s*\n\s*helper\s*=\s*!gh auth git-credential$',
+        gitconfig,
+    )
+    assert not re.search(r'(?m)^\[credential\]\s*$', gitconfig)
+    assert not re.search(r"(?m)^\s*helper\s*=\s*(?:store|cache)\s*$", gitconfig)
+    github = subprocess.run(
+        [
+            "git",
+            "config",
+            "--file",
+            str(path),
+            "--get-urlmatch",
+            "credential.helper",
+            "https://github.com/example/project.git",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert github.stdout.strip() == "!gh auth git-credential"
+    other = subprocess.run(
+        [
+            "git",
+            "config",
+            "--file",
+            str(path),
+            "--get-urlmatch",
+            "credential.helper",
+            "https://example.com/project.git",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert other.returncode == 1 and other.stdout == ""
 
 
 def test_git_author_fixtures_use_reserved_identity_domains():

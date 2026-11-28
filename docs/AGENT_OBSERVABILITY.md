@@ -15,8 +15,8 @@ separate; `agent-status` (singular) reports live processes.
 
 Both wrappers share `scripts/lib/devxkit_delegator.sh` and refuse — with the
 remediation command on stderr — when the `devxkit` CLI is missing, its version is
-unreadable, or it is older than stable **0.9.15**. The pin selects the
-canonical v0.9.15 launch commit. The installed CLI was verified as v0.9.15;
+unreadable, or it is older than stable **1.0.1**. The pin selects the
+canonical v1.0.1 commit. The installed CLI was verified as v1.0.1;
 see the [cutover and version policy](runbooks/devxkit-consumer.md).
 The refusal exits **3** (the unresolved code below); there is no silent
 fallback to a legacy implementation. The single install owner is the

@@ -52,5 +52,6 @@ and the home tunnel hostname. Adapt them before use on another machine.
 Original material: [Apache-2.0](LICENSE), with [NOTICE](NOTICE) and
 [dependency provenance](docs/DEPENDENCIES.md). External tools retain their own
 licenses, including proprietary agent CLIs. See [SECURITY.md](SECURITY.md) for
-private reporting guidance. [v1.0.85](releases/v1.0.85.md) is the initial public
-release version; no earlier public tags are implied.
+private reporting guidance. [v1.0.86](releases/v1.0.86.md) is the current patch
+release; [v1.0.85](releases/v1.0.85.md) remains the initial public release, and
+no earlier public tags are implied.

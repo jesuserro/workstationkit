@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Suggest safe dedupe for duplicate GitNexus MCP processes (read-only;
-# suggestion only). Thin DevXKit delegator (v0.9.15 preparation): exec
+# suggestion only). Thin DevXKit delegator (v1.0.1 baseline): exec
 # `devxkit gitnexus mcp-dedupe` with argv untouched; fail closed (exit 1) when
-# the pinned DevXKit CLI is missing or older than the minimum stable release 0.9.15.
+# the pinned DevXKit CLI is missing or older than the minimum stable release 1.0.1.
 # No legacy fallback, and this script never terminates a process.
 set -euo pipefail
 
