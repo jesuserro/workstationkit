@@ -1,4 +1,9 @@
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  homeMcpTunnelHost ? null,
+  ...
+}:
 
 {
   imports = [
@@ -17,8 +22,12 @@
   # HOME Desktop Commander WSL: stdio DC behind OpenAI Secure MCP Tunnel.
   # Replaced a retired remote Desktop Commander service; see docs/runbooks/home-mcp-tunnel.md.
   services.home-mcp-tunnel.enable = true;
-  # Host-bound profile selector; a local module may override it (lib.mkDefault).
-  services.home-mcp-tunnel.hostName = lib.mkDefault "home-host";
+  # Pure/public builds retain a harmless placeholder. Real HOME generations
+  # receive the explicit private selector through the validated Nix wrapper;
+  # activation refuses a provisioned tunnel when it is absent or mismatched.
+  services.home-mcp-tunnel.hostName = lib.mkDefault (
+    if homeMcpTunnelHost == null then "home-host" else homeMcpTunnelHost
+  );
 
   # Non-secret personal selectors, scoped to HOME (never the office profile).
   home.sessionVariables = {

@@ -18,11 +18,12 @@ The PKC packages and their special pin policy are documented in [PKC_TOOLCHAIN.m
 
 ```bash
 nix flake check --no-build
-nix build '.#homeConfigurations."jesus@home-wsl".activationPackage'
-nix build '.#homeConfigurations."jesus@office-wsl".activationPackage'
+make workstation-check
 ```
 
-`make workstation-check` performs the supported two-profile proof. Neither command activates Home Manager.
+`make workstation-check` performs the supported pure two-profile proof. Its
+home-wsl artifact intentionally retains the public hostname placeholder and is
+not an activation candidate. Neither command activates Home Manager.
 
 ## Agent CLI ownership and status
 
@@ -66,12 +67,31 @@ unaccepted under the previous internal review.
 
 ## Activation
 
+For the first HOME activation, create the single private selector outside Git.
+Input is hidden, and validation reports only a fixed verdict:
+
+```bash
+umask 077
+install -d -m 700 ~/.config/workstation
+read -rsp 'Authorized HOME tunnel hostname: ' home_mcp_host; echo
+printf '%s\n' "$home_mcp_host" > ~/.config/workstation/home-mcp-tunnel-hostname
+unset home_mcp_host
+chmod 600 ~/.config/workstation/home-mcp-tunnel-hostname
+python3 scripts/home_mcp_host_selector.py --check
+```
+
+Then build the selected profile:
+
 ```bash
 make home-build NIX_HOME_PROFILE=jesus@home-wsl
 ./result/activate
 ```
 
-The final command mutates the live home. Automation may build and inspect it, but only a human should activate it.
+For home-wsl, `home-build` validates the private selector and passes it only to
+impure HOME evaluation; the value is never printed or committed. office-wsl
+uses the ordinary pure build path. `home-build-all`, `workstation-check`, and CI
+remain pure. The final command mutates the live home. Automation may build and
+inspect it, but only a human should activate it.
 
 ## Secrets and mutable state
 

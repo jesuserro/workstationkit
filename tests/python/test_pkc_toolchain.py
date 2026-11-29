@@ -226,13 +226,17 @@ def _run_nix_make(
     profile: str | None = "jesus@home-wsl",
     build_path: str = "/nix/store/new-home-manager-generation",
     fail_build: bool = False,
+    selector_value: str | None = None,
+    create_selector: bool = True,
 ) -> subprocess.CompletedProcess[str]:
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir(exist_ok=True)
     fake_nix = fake_bin / "nix"
     fake_nix.write_text(
         """#!/bin/sh
-printf '%s\\n' "$*" >> "$NIX_CALLS"
+selector_state=absent
+[ -z "${WORKSTATIONKIT_HOME_MCP_HOST:-}" ] || selector_state=present
+printf '%s selector=%s\\n' "$*" "$selector_state" >> "$NIX_CALLS"
 case " $* " in
   *" build "*)
     if [ "${FAIL_BUILD:-0}" = 1 ]; then
@@ -247,13 +251,23 @@ esac
         encoding="utf-8",
     )
     fake_nix.chmod(0o755)
+    config_home = tmp_path / "config"
+    if selector_value is None and profile == "jesus@home-wsl" and create_selector:
+        selector_value = os.uname().nodename
+    if selector_value is not None:
+        selector = config_home / "workstation" / "home-mcp-tunnel-hostname"
+        selector.parent.mkdir(parents=True)
+        selector.write_text(f"{selector_value}\n", encoding="utf-8")
+        selector.chmod(0o600)
     env = {
         **os.environ,
         "PATH": f"{fake_bin}:/usr/bin:/bin",
+        "XDG_CONFIG_HOME": str(config_home),
         "NIX_CALLS": str(tmp_path / "nix-calls"),
         "BUILD_PATH": build_path,
         "FAIL_BUILD": "1" if fail_build else "0",
     }
+    env.pop("WORKSTATIONKIT_HOME_MCP_HOST", None)
     command = ["make", "-f", str(NIX_MK), target]
     if profile is not None:
         command.append(f"NIX_HOME_PROFILE={profile}")
@@ -280,6 +294,9 @@ def test_home_build_replaces_stale_result_only_after_success(tmp_path: Path) -> 
     calls = (tmp_path / "nix-calls").read_text(encoding="utf-8")
     assert "--no-link" in calls
     assert "--print-out-paths" in calls
+    assert "--impure" in calls
+    assert "selector=present" in calls
+    assert os.uname().nodename not in calls
     assert "--out-link" not in calls
     assert 'homeConfigurations."jesus@home-wsl".activationPackage' in calls
 
@@ -295,6 +312,33 @@ def test_home_build_failure_preserves_previous_result(tmp_path: Path) -> None:
     assert os.readlink(tmp_path / "result") == previous
 
 
+def test_home_build_missing_selector_preserves_previous_result(tmp_path: Path) -> None:
+    previous = "/nix/store/old-home-manager-generation"
+    (tmp_path / "result").symlink_to(previous)
+
+    proc = _run_nix_make(tmp_path, "home-build", create_selector=False)
+
+    assert proc.returncode != 0
+    assert "private selector is missing" in proc.stderr
+    assert (tmp_path / "nix-calls").exists() is False
+    assert os.readlink(tmp_path / "result") == previous
+
+
+def test_office_home_build_remains_pure(tmp_path: Path) -> None:
+    proc = _run_nix_make(
+        tmp_path,
+        "home-build",
+        profile="jesus@office-wsl",
+        build_path="/nix/store/office-home-manager-generation",
+    )
+
+    assert proc.returncode == 0, proc.stderr
+    calls = (tmp_path / "nix-calls").read_text(encoding="utf-8")
+    assert "--impure" not in calls
+    assert "selector=absent" in calls
+    assert 'homeConfigurations."jesus@office-wsl".activationPackage' in calls
+
+
 def test_workstation_check_does_not_change_result(tmp_path: Path) -> None:
     previous = "/nix/store/selected-home-manager-generation"
     (tmp_path / "result").symlink_to(previous)
@@ -306,6 +350,8 @@ def test_workstation_check_does_not_change_result(tmp_path: Path) -> None:
     calls = (tmp_path / "nix-calls").read_text(encoding="utf-8")
     assert "--out-link" not in calls
     assert calls.count("build --no-update-lock-file --no-link") == 2
+    assert "--impure" not in calls
+    assert "selector=present" not in calls
 
 
 def test_home_build_requires_explicit_profile(tmp_path: Path) -> None:
@@ -324,6 +370,8 @@ def test_home_build_all_does_not_clobber_result_out_link() -> None:
     all_body = all_match.group(1)
     assert "--no-link" in all_body
     assert "$(MAKE) home-build" not in all_body
+    assert "home_mcp_host_selector.py" not in all_body
+    assert "--impure" not in all_body
     assert "--out-link result" not in all_body
     assert re.search(r"(?m)^workstation-check:\s*nix-check\s+home-build-all\s*$", nix_mk)
 

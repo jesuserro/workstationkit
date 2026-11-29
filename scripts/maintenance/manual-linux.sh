@@ -11,6 +11,7 @@ MODE="${1:---status}"
 # stage and final tooling report land in one run directory.
 RUN_ID="${2:-}"
 TOOLS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+HOME_MCP_HOST_SELECTOR="${XDG_CONFIG_HOME:-$HOME/.config}/workstation/home-mcp-tunnel-hostname"
 # Allow deterministic read-only inventory fixtures in tests; production defaults to Nix Python.
 TOOLING_PYTHON="${DOTFILES_TOOLING_PYTHON:-python3}"
 emit_event() {
@@ -70,7 +71,7 @@ case "$MODE" in
 	exec "$TOOLING_PYTHON" -B "$TOOLS_DIR/maintenance_preflight.py"
 	;;
 --dry-run)
-	echo "DRY_RUN: clone approved origin/main, keep its exact flake.lock, verify pinned inputs and both Home Manager builds, block downgrades, prepare pinned HOME MCP runtimes, activate home after PASS, stop on activation failure; attempt previous generation recovery and preserve evidence"
+	echo "DRY_RUN: require the owner-only HOME MCP host selector, clone approved origin/main, keep its exact flake.lock, verify pinned inputs and both Home Manager builds, block downgrades, prepare pinned HOME MCP runtimes, activate home after PASS, stop on activation failure; attempt previous generation recovery and preserve evidence"
 	echo "DRY_RUN: make maintenance-preflight compares active CLIs to cached approved main offline (UNKNOWN when unavailable); GitHub approved != installed"
 	echo "DRY_RUN: FirstMate/Herdr/Treehouse/nonessential PKC are PIN-FROZEN (no upstream probe or pin promotion)"
 	echo "DRY_RUN: one tooling.md per run (Windows + WSL, observed before APT and after all stages); HTML sibling is click-to-open, or run make tooling-open (no auto-open)"
@@ -205,6 +206,11 @@ if ! grep -q "nixpkgs-unstable.url" flake.nix; then
 	echo "BLOCKED: fast Nix input policy not yet merged to upstream main; skipping activation"
 	exit 78
 fi
+phase=home-host-selector
+python3 scripts/home_mcp_host_selector.py --selector "$HOME_MCP_HOST_SELECTOR" --check
+with_home_mcp_host() {
+	python3 scripts/home_mcp_host_selector.py --selector "$HOME_MCP_HOST_SELECTOR" -- "$@"
+}
 phase=verify-approved-lock
 python3 - <<'PY'
 import json
@@ -220,10 +226,10 @@ git diff --exit-code -- flake.lock
 approved_revision="$(git rev-parse HEAD)"
 emit_event CHECKED "origin/main revision" "" "$approved_revision" "approved Git revision verified"
 phase=nix-check
-nix flake check --no-build --no-update-lock-file
+with_home_mcp_host nix flake check --impure --no-build --no-update-lock-file
 emit_event VALIDATED "nix flake check" "" "passed" "approved lock; no lock update"
 phase=build-home
-home_out="$(nix build --no-update-lock-file --no-link --print-out-paths '.#homeConfigurations."jesus@home-wsl".activationPackage')"
+home_out="$(with_home_mcp_host nix build --impure --no-update-lock-file --no-link --print-out-paths '.#homeConfigurations."jesus@home-wsl".activationPackage')"
 emit_event VALIDATED "home-wsl build" "" "passed" "activation package built"
 phase=build-office
 office_out="$(nix build --no-update-lock-file --no-link --print-out-paths '.#homeConfigurations."jesus@office-wsl".activationPackage')"
@@ -277,9 +283,12 @@ if "$home_out/activate"; then
 	:
 else
 	activation_rc=$?
-	echo "ERROR: Home Manager activation failed (exit=$activation_rc); attempting previous generation"
+	echo "ERROR: Home Manager activation failed (exit=$activation_rc); evaluating previous generation recovery"
 	if [[ -n "$old" && -x "$old/activate" ]]; then
-		if "$old/activate"; then
+		old_tunnel_unit="$old/home-files/.config/systemd/user/home-mcp-tunnel.service"
+		if ! python3 scripts/home_mcp_host_selector.py --selector "$HOME_MCP_HOST_SELECTOR" --check-unit "$old_tunnel_unit"; then
+			echo "CRITICAL: previous generation recovery refused because its HOME tunnel host condition is not compatible; inspect $RUN/generations.tsv and recover manually"
+		elif "$old/activate"; then
 			echo "RECOVERY: previous Home Manager generation reactivated; inspect $RUN/generations.tsv and verify active tools"
 		else
 			echo "CRITICAL: previous Home Manager generation recovery failed; inspect $RUN/generations.tsv and recover manually"

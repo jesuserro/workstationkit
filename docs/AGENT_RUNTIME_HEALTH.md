@@ -168,6 +168,17 @@ the real store state before any login.
 ## Maintenance and DC recovery
 
 `make maintenance-run` keeps its existing Windows → Linux maintenance path.
+Before evaluating its clean approved checkout, it validates the single private
+HOME host selector with `scripts/home_mcp_host_selector.py` and passes it only
+to impure HOME evaluation. Missing, malformed, placeholder, wrong-owner/mode or
+host-mismatched input blocks before activation; the value is never reported.
+The office build remains pure and does not consume the HOME selector. A
+provisioned HOME activation independently refuses the public placeholder or a
+kernel-host mismatch before the write boundary.
+If candidate activation fails, maintenance automatically invokes the previous
+generation only after its generated tunnel unit proves the same validated
+`ConditionHost`; missing, placeholder, or different conditions refuse recovery
+without reporting either hostname.
 Before mutations it captures the offline common preflight in
 `runtime-health-before.json` alongside the existing inventory baseline.
 The final stage stores `runtime-health-after.json` and appends a structured

@@ -11,13 +11,15 @@ let
   pins = lib.importJSON ../../config/home-mcp-tunnel/pins.json;
   sourceRoot = ../../.;
   prepareRuntimes = pkgs.writeShellScript "prepare-home-mcp-tunnel-runtimes" ''
-    export PATH="${lib.makeBinPath [
-      pkcPackages.nodejs
-      pkgs.curl
-      pkgs.unzip
-      pkgs.coreutils
-      pkgs.gawk
-    ]}:$PATH"
+    export PATH="${
+      lib.makeBinPath [
+        pkcPackages.nodejs
+        pkgs.curl
+        pkgs.unzip
+        pkgs.coreutils
+        pkgs.gawk
+      ]
+    }:$PATH"
     export XDG_DATA_HOME="${config.xdg.dataHome}"
     exec ${pkgs.bash}/bin/bash "${sourceRoot}/scripts/install-home-mcp-tunnel.sh"
   '';
@@ -27,6 +29,7 @@ let
   # Private, operator-written 0600 file with CONTROL_PLANE_TUNNEL_ID and
   # CONTROL_PLANE_API_KEY. Never managed, created or read by Home Manager.
   runtimeEnv = "${config.xdg.configHome}/home-mcp-tunnel/runtime.env";
+  publicHostPlaceholder = "home-host";
   # tunnel-client passes its environment to the stdio child. Strip the tunnel
   # credentials so DC tools (start_process env, ...) cannot reveal them.
   mcpCommand = lib.concatStringsSep " " [
@@ -50,8 +53,9 @@ in
       default = null;
       description = ''
         Only this host may run the tunnel; its credentials are host-bound.
-        No default: the profile (or a local module) must name the host, and
-        enabling the service without it fails evaluation (fail closed).
+        No module default: the profile must name the host, and enabling the
+        service without it fails evaluation. The public HOME profile uses an
+        inert placeholder; a provisioned activation rejects that placeholder.
       '';
     };
   };
@@ -64,13 +68,33 @@ in
       }
     ];
 
+    # A public build may retain the placeholder for credential-free CI. Once
+    # the tunnel is provisioned, fail before Home Manager's write boundary if
+    # the private selector was omitted or does not match the kernel hostname.
+    # Values are deliberately never printed.
+    home.activation.validateHomeMcpTunnelHost = lib.hm.dag.entryBefore [ "writeBoundary" ] ''
+      if [[ -e ${lib.escapeShellArg runtimeEnv} ]]; then
+        if [[ ${lib.escapeShellArg cfg.hostName} == ${lib.escapeShellArg publicHostPlaceholder} ]]; then
+          echo "HOME MCP tunnel: activation refused; private host selector is missing." >&2
+          exit 1
+        fi
+        actual_host="$(${pkgs.coreutils}/bin/cat /proc/sys/kernel/hostname)"
+        if [[ "$actual_host" != ${lib.escapeShellArg cfg.hostName} ]]; then
+          echo "HOME MCP tunnel: activation refused; private host selector does not match this host." >&2
+          exit 1
+        fi
+        unset actual_host
+      fi
+    '';
+
     # Stage and verify the pinned releases after Home Manager's write boundary,
     # but before linking the generation or reloading units. `run` preserves
     # Home Manager's dry-run contract.
     home.activation.installHomeMcpTunnelRuntimes =
-      lib.hm.dag.entryBetween [ "linkGeneration" ] [ "writeBoundary" ] ''
-        run "${prepareRuntimes}"
-      '';
+      lib.hm.dag.entryBetween [ "linkGeneration" ] [ "writeBoundary" ]
+        ''
+          run "${prepareRuntimes}"
+        '';
 
     # Expose the same installer to maintenance before Home Manager can
     # change its profile at the write boundary.

@@ -248,6 +248,18 @@ es el que gobierna la ejecución. GitHub puede detectar/aprobar automáticamente
 no hay actualización programada del host. El enlace local a `tooling.html` sigue
 apareciendo tras la ejecución explícita cuando el informe se genera correctamente.
 
+Antes de evaluar ese clon limpio, la fase Nix exige el selector HOME privado
+`~/.config/workstation/home-mcp-tunnel-hostname` (archivo regular del usuario,
+modo 0600) y comprueba sin imprimir valores que no sea el placeholder y que
+coincida con el hostname del kernel. Solo la evaluación impura de home-wsl recibe
+el valor; office-wsl sigue independiente. Un fallo bloquea antes del build y de
+la activación. La preparación está en el runbook de HOME MCP.
+
+Si la activación candidata falla, la recuperación automática solo ejecuta el
+activador anterior cuando su unidad HOME MCP contiene exactamente el mismo
+`ConditionHost` validado. Una unidad ausente, con placeholder o con otro valor
+se rechaza sin imprimir hostnames; la recuperación pasa a inspección humana.
+
 ## Recuperación manual tras fallo parcial
 
 `make maintenance-preflight` y `make maintenance-dry-run` nunca activan ni revierten

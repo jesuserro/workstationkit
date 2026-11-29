@@ -75,18 +75,29 @@ def test_manual_windows_has_no_install_uninstall_actions() -> None:
 def test_manual_nix_isolated_and_fail_closed() -> None:
     script = (MAINTENANCE / "manual-linux.sh").read_text(encoding="utf-8")
     assert 'git clone --quiet --single-branch --branch main' in script
+    assert 'HOME_MCP_HOST_SELECTOR="${XDG_CONFIG_HOME:-$HOME/.config}/workstation/home-mcp-tunnel-hostname"' in script
+    assert "home_mcp_host_selector.py" in script
+    assert script.index("git clone --quiet") < script.index("home_mcp_host_selector.py --selector")
+    assert "with_home_mcp_host nix flake check --impure" in script
+    assert "home_out=\"$(with_home_mcp_host nix build --impure" in script
+    assert "office_out=\"$(nix build" in script
     assert 'grep -q "nixpkgs-unstable.url"' in script
     assert "nix flake update" not in script
     assert 'git diff --exit-code -- flake.lock' in script
     assert 'approved-flake.lock' in script
     assert '"nixpkgs", "home-manager", "nixpkgs-unstable"' in script
-    assert "nix flake check --no-build" in script
+    assert "nix flake check --impure --no-build" in script
     assert "build-office" in script and "office_out=" in script
     assert "version-guard" in script
     assert "does not expose the expected ty executable" in script
     assert "would downgrade active ty" in script
     assert script.index("version-guard") < script.index("phase=activate")
     assert "old" in script and '"/activate"' not in script
+    assert "--check-unit \"$old_tunnel_unit\"" in script
+    assert script.index("--check-unit \"$old_tunnel_unit\"") < script.index(
+        'elif "$old/activate"'
+    )
+    assert "previous generation recovery refused" in script
     assert "firstmate" in script.lower()
 
 

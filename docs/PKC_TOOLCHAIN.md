@@ -232,6 +232,11 @@ make home-build NIX_HOME_PROFILE=jesus@home-wsl
 make home-build NIX_HOME_PROFILE=jesus@office-wsl
 ```
 
+The selected HOME build requires the private host selector documented in
+`NIX_HOME_MANAGER.md`; it passes that value only to impure HOME evaluation.
+The office build is pure. Use `make home-build-all` for the pure two-profile
+proof when no activation candidate is needed.
+
 Prove Pi from the build result (no Home Manager switch):
 
 ```bash

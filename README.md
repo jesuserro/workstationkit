@@ -30,8 +30,10 @@ make workstation-check
 For local use, provision your encrypted input and Age identity as described in
 [secrets](docs/SECRETS_EXAMPLES.md). No production encrypted file or real recipient
 list ships here. Review a selected profile with
-`make home-build NIX_HOME_PROFILE=jesus@home-wsl`; inspect `./result/activate`
-before any separately authorized activation.
+`make home-build NIX_HOME_PROFILE=jesus@home-wsl` after provisioning the private
+HOME selector described in [Nix/Home Manager](docs/NIX_HOME_MANAGER.md); inspect
+`./result/activate` before any separately authorized activation. Pure validation
+and CI use `make workstation-check` and never consume the private selector.
 
 ## Working with agents
 
@@ -52,6 +54,6 @@ and the home tunnel hostname. Adapt them before use on another machine.
 Original material: [Apache-2.0](LICENSE), with [NOTICE](NOTICE) and
 [dependency provenance](docs/DEPENDENCIES.md). External tools retain their own
 licenses, including proprietary agent CLIs. See [SECURITY.md](SECURITY.md) for
-private reporting guidance. [v1.0.86](releases/v1.0.86.md) is the current patch
+private reporting guidance. [v1.0.87](releases/v1.0.87.md) is the current patch
 release; [v1.0.85](releases/v1.0.85.md) remains the initial public release, and
 no earlier public tags are implied.

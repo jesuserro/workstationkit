@@ -64,9 +64,14 @@ make workstation-check
 ## Build for human activation
 
 ```bash
+# HOME requires the private 0600 selector from docs/NIX_HOME_MANAGER.md.
 make home-build NIX_HOME_PROFILE=jesus@home-wsl
 # inspect ./result/activate; run it only at the human mutation gate
 ```
+
+The HOME selected build validates and transports the selector without printing
+it. `make home-build-all`, `make workstation-check`, CI, and office builds stay
+pure and keep public artifacts free of the private hostname.
 
 ## Visible FirstMate in Herdr
 

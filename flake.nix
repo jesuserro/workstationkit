@@ -98,12 +98,13 @@
           quota-axi = pkgs.callPackage ./nix/pkgs/axi/quota-axi.nix { };
         };
       mkWslProfile =
-        module:
+        module: extraArgs:
         home-manager.lib.homeManagerConfiguration {
           inherit pkgs;
           extraSpecialArgs = {
             inherit pkcPackages pkgsLatest astralPackages;
-          };
+          }
+          // extraArgs;
           modules = [
             sops-nix.homeManagerModules.sops
             module
@@ -112,8 +113,17 @@
     in
     {
       homeConfigurations = {
-        "jesus@home-wsl" = mkWslProfile ./nix/hosts/home-wsl.nix;
-        "jesus@office-wsl" = mkWslProfile ./nix/hosts/office-wsl.nix;
+        "jesus@home-wsl" = mkWslProfile ./nix/hosts/home-wsl.nix {
+          # Private transport only. Pure/public evaluation sees null and keeps
+          # the non-activatable placeholder; the validated wrapper supplies the
+          # explicit local selector with `--impure` for a real HOME generation.
+          homeMcpTunnelHost =
+            let
+              value = builtins.getEnv "WORKSTATIONKIT_HOME_MCP_HOST";
+            in
+            if value == "" then null else value;
+        };
+        "jesus@office-wsl" = mkWslProfile ./nix/hosts/office-wsl.nix { };
       };
 
       devShells.${system}.default = pkgs.mkShell {

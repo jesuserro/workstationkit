@@ -3,8 +3,9 @@
 **Home profile only.** A stdio Desktop Commander behind OpenAI's Secure MCP Tunnel gives a
 personal ChatGPT workspace a shell on the home WSL host. Pinned versions live only in
 `config/home-mcp-tunnel/pins.json`. The host the unit may run on is the profile selector
-`services.home-mcp-tunnel.hostName` (set in `nix/hosts/home-wsl.nix`, overridable by a local
-module); this runbook writes it as `<home-host>`.
+`services.home-mcp-tunnel.hostName`. Public/pure builds use the inert
+`home-host` placeholder; a real HOME generation receives the private selector
+described below. This runbook writes the actual value as `<home-host>`.
 
 ```text
 ChatGPT (personal workspace) ─► OpenAI tunnel service ◄─ outbound poll ─ tunnel-client (pinned)
@@ -25,12 +26,25 @@ supervises tunnel-client. Local health and admin UI listen only on loopback:
 | Runtime install (staged, verified, atomic) | `scripts/install-home-mcp-tunnel.sh` → `~/.local/share/home-mcp-tunnel/releases/` |
 | Local non-auth end-to-end smoke | `scripts/smoke-home-mcp-tunnel.py` |
 | User unit `home-mcp-tunnel.service` | `nix/modules/home-mcp-tunnel.nix`, enabled only in `nix/hosts/home-wsl.nix` |
+| Authorized host selector | **Private** `~/.config/workstation/home-mcp-tunnel-hostname` (0600), passed explicitly to impure HOME evaluation |
 | Tunnel ID + runtime key | **Private** `~/.config/home-mcp-tunnel/runtime.env` (0600). Never in git, Nix, journal or chat |
+
+The selector file is the single local owner of the authorized hostname. The
+wrapper validates that it is a regular current-user 0600 file, contains one
+non-placeholder hostname, and matches the current kernel hostname. It never
+prints either value. It passes the selector only to the child Nix process;
+office-wsl does not consume it.
 
 The unit is gated by `ConditionHost=<home-host>` and by `ConditionPathExists` on
 `runtime.env` and both pinned runtimes. Without credentials it is skipped
 (`inactive`, `ConditionResult=no`), not failed. Structural settings are passed
 as flags, so `runtime.env` cannot override them.
+
+If a provisioned tunnel has `runtime.env`, Home Manager activation fails before
+the write boundary when the public placeholder was used or the selected host
+does not match the kernel hostname. This prevents a clean checkout from
+silently replacing a working host condition. It does not start, stop, reload or
+restart the user manager or tunnel.
 
 tunnel-client passes its environment to the stdio child. The unit therefore
 starts DC through `env -u CONTROL_PLANE_API_KEY -u CONTROL_PLANE_TUNNEL_ID`.
@@ -86,18 +100,32 @@ unchanged.
 Never reuse anything from an office tunnel, office host, or any office
 organization or workspace.
 
-1. **Platform organization.** At <https://platform.openai.com/settings/organization/tunnels>,
+1. **Private host selector.** In an independent local terminal, type the
+   authorized hostname explicitly; do not derive or guess it in repository
+   code. The validator compares it to the current host without printing it:
+
+   ```bash
+   umask 077
+   install -d -m 700 ~/.config/workstation
+   read -rsp 'Authorized HOME tunnel hostname: ' home_mcp_host; echo
+   printf '%s\n' "$home_mcp_host" > ~/.config/workstation/home-mcp-tunnel-hostname
+   unset home_mcp_host
+   chmod 600 ~/.config/workstation/home-mcp-tunnel-hostname
+   python3 scripts/home_mcp_host_selector.py --check
+   ```
+
+2. **Platform organization.** At <https://platform.openai.com/settings/organization/tunnels>,
    confirm the organization switcher shows the **personal** organization.
    Create a tunnel named `HOME Desktop Commander WSL` (description:
    `<home-host> WSL2 stdio Desktop Commander`) and associate it with the
    **personal ChatGPT workspace**. Copy the `tunnel_id` (`tunnel_…`).
    Creating it requires Tunnels **Read** + **Manage**.
-2. **Runtime key.** At <https://platform.openai.com/settings/organization/api-keys>,
+3. **Runtime key.** At <https://platform.openai.com/settings/organization/api-keys>,
    in the same personal organization, create a **restricted** key
    `home-mcp-tunnel-runtime` with only Tunnels **Read** + **Use**
    and nothing else. Do not use an admin key. Do not paste the key anywhere
    except the hidden prompt below.
-3. **Private environment file** (on <home-host>). Run this in `bash`; zsh
+4. **Private environment file** (on <home-host>). Run this in `bash`; zsh
    `read -p` means something else. Input stays hidden, and `printf` is a shell
    builtin, so the key never appears in a process argv:
 
@@ -127,7 +155,19 @@ organization or workspace.
 
 1. After the Director's gate and merge, build and activate the reviewed
    home-wsl generation from an independent local terminal (not through the
-   tunnel itself). Keep the previous generation for rollback.
+   tunnel itself). Keep the previous generation for rollback. The wrapper is
+   required because pure evaluation intentionally sees only the public
+   placeholder:
+
+   ```bash
+   make home-build NIX_HOME_PROFILE=jesus@home-wsl
+   ./result/activate
+   ```
+
+   The explicit `make maintenance-run` path uses the same private file and
+   wrapper after cloning approved `origin/main`; it blocks before any build or
+   activation if the selector is missing, invalid, the placeholder, or for a
+   different host. It builds office-wsl separately without the selector.
 2. Start the new unit. Conditions are evaluated at start time, and the unit
    also starts automatically at later logins:
 
@@ -209,6 +249,12 @@ curl --max-time 5 -fsS -o /dev/null -w 'readyz HTTP %{http_code}\n' \
   `journalctl -b -u user@$(id -u).service -n 50 --no-pager`. Retry the read-only
   checks after the session becomes available. Do not change linger, restart
   WSL, activate Home Manager, or restart a healthy tunnel to diagnose this.
+  If the system-level `user@UID.service` is confirmed inactive and the bus and
+  runtime directory are absent, an authorized human administrator may start
+  that exact unit from the independent terminal, then repeat the read-only
+  checks. This is a runtime recovery, not evidence of why the manager was
+  absent, and it does not authorize `loginctl enable-linger`, WSL shutdown, or
+  a tunnel restart.
 - **Manager active, tunnel active, readyz 200:** leave it running. If the
   plugin still fails, compare control-plane/MCP health with a read-only plugin
   call; local readiness alone does not prove the ChatGPT route works.
@@ -248,3 +294,8 @@ terminal; never execute them through the active tunnel itself.
   activate from an independent terminal, and keep the old directories until
   verified. To roll back, switch to the previous Home Manager generation; its
   unit still points at the old versioned directories.
+
+Automatic maintenance recovery is narrower: it reactivates the previous
+generation only when that generation contains exactly the same validated
+`ConditionHost`. A missing, placeholder, or different condition refuses
+automatic recovery without printing values and requires human inspection.

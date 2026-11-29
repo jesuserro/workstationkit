@@ -36,9 +36,13 @@ The v1 workstation is a locked Nix flake with Home Manager profiles for `jesus@h
 6. Build the intended profile:
 
    ```bash
+   # HOME only: first provision the private selector in docs/NIX_HOME_MANAGER.md.
    make home-build NIX_HOME_PROFILE=jesus@home-wsl
    # or: jesus@office-wsl
    ```
+
+   The selected HOME build is impure only for that explicit private selector.
+   The office route and the two-profile validation in step 5 stay pure.
 
 7. Inspect `./result/activate`, then run it only when the human is ready to mutate the live home.
 
