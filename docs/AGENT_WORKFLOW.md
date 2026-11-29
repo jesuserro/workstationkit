@@ -3,7 +3,7 @@
 ## Contract
 
 Read repository instructions and the relevant project or workflow documentation before acting. Work in the assigned checkout, preserve unrelated changes, and respect the one-owner model in [TOOL_OWNERSHIP.md](TOOL_OWNERSHIP.md).
-For the active DevXKit v1.0.1 consumer contract and completed rollout status, follow the [consumer baseline](runbooks/devxkit-consumer.md). Historical context: the v1.0.74 cutover inventory and the v1.0.75 adoption record; do not edit the upstream checkout, and remove a portable implementation only after verified adoption leaves no residual caller.
+For the active DevXKit v1.1.0 consumer contract and completed rollout status, follow the [consumer baseline](runbooks/devxkit-consumer.md). Historical context: the v1.0.74 cutover inventory and the v1.0.75 adoption record; do not edit the upstream checkout, and remove a portable implementation only after verified adoption leaves no residual caller.
 
 Before changing a function, class, or method, run GitNexus upstream impact analysis. Warn before HIGH or CRITICAL edits. If the index is stale, run `make gitnexus-status` and ask before refreshing. Before committing, run GitNexus changed-scope detection. Use the managed CLI when MCP is unavailable; see [shared agent access](GITNEXUS_OPERATIONAL_POLICY.md#shared-agent-access-v1072). Baseline graph evidence is not exact worktree coverage.
 

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Shared fail-closed DevXKit delegator gate (DevXKit v1.0.1 consumer baseline).
+# Shared fail-closed DevXKit delegator gate (DevXKit v1.1.0 consumer baseline).
 #
 # Contract: docs/runbooks/devxkit-consumer.md
 # - exec the pinned DevXKit CLI with the caller's argv untouched; output and exit
 #   codes belong to DevXKit (agent status/tail: 0/2/3/4/130 as documented).
 # - FAIL CLOSED when `devxkit` is missing, its version is unreadable, or it is
-#   older than the minimum stable release 1.0.1. No legacy fallback exists.
+#   older than the minimum stable release 1.1.0. No legacy fallback exists.
 # - The only install owner is the user-level `uv tool` pin; the remediation
 #   command below is run by the human with existing git credentials.
 # - Read-only gate: it never refreshes an index, initializes anything, sends
@@ -17,9 +17,9 @@
 #             contract, 1 for the gnx diagnostics scripts)
 #   DEVXKIT_ARGS passed verbatim to `exec devxkit`
 
-DEVXKIT_CUTOVER_VERSION="1.0.1"
-# Canonical DevXKit v1.0.1 commit (clean public lineage; see contract).
-DEVXKIT_CUTOVER_COMMIT="da65ccd6128baaa08f919898e77c8819141f2515"
+DEVXKIT_CUTOVER_VERSION="1.1.0"
+# Canonical DevXKit v1.1.0 release commit (tag v1.1.0) (clean public lineage; see contract).
+DEVXKIT_CUTOVER_COMMIT="d46edb087a25cc73ced3ac9755b860274c4a6239"
 
 devxkit_delegator_run() {
 	if [[ $# -lt 3 ]]; then

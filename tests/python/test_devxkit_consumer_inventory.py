@@ -1,4 +1,4 @@
-"""Offline contracts for the DevXKit v1.0.1 consumer inventory.
+"""Offline contracts for the DevXKit v1.1.0 consumer inventory.
 
 The candidate was adopted for the home-wsl profile only (non-forced HM
 materialization of ~/.config/devxkit/repos.toml); the office profile never

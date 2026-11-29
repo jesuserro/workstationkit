@@ -18,9 +18,9 @@ let
     cp ${../../scripts/lib/prompt-vault-common.sh} "$out/scripts/lib/prompt-vault-common.sh"
     chmod +x "$out/local/bin/"*
   '';
-  # Thin DevXKit delegators (v1.0.1 baseline): agent-status/agent-tail exec the
+  # Thin DevXKit delegators (v1.1.0 baseline): agent-status/agent-tail exec the
   # pinned DevXKit CLI with argv untouched and fail closed (exit 3) when it is
-  # missing or older than the minimum stable release 1.0.1. The shared gate stays
+  # missing or older than the minimum stable release 1.1.0. The shared gate stays
   # beside the wrappers in the immutable store.
   agentObservability = pkgs.runCommand "agent-observability" { } ''
     mkdir -p "$out/bin" "$out/lib"

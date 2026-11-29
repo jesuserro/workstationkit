@@ -3,7 +3,7 @@
 Each active surface has one owner. WorkstationKit owns workstation infrastructure;
 DevXKit is the independent Apache-2.0 Harness Engineering product for portable
 development operations, context, delivery and reusable skills. Its canonical
-[upstream ownership contract](https://github.com/jesuserro/devxkit/blob/da65ccd6128baaa08f919898e77c8819141f2515/docs/ownership.md)
+[upstream ownership contract](https://github.com/jesuserro/devxkit/blob/d46edb087a25cc73ced3ac9755b860274c4a6239/docs/ownership.md)
 does not impose an orchestration protocol.
 The active [consumer contract](runbooks/devxkit-consumer.md) defines the
 installation pin and compatibility boundary.
@@ -25,15 +25,15 @@ installation pin and compatibility boundary.
 | WSL/Windows and WinGet | Windows host scripts | Outside Linux user profile |
 | Docker Desktop and Azure CLI host integration | Explicit installers | OS/vendor boundary |
 | GitNexus binary installation, MCP configuration | WorkstationKit | Host ownership; Nix does not currently package GitNexus |
-| GitNexus cross-project status/refresh, per-index concurrency and MCP diagnostics | DevXKit | Use `devxkit gitnexus status --all` and explicit `refresh`; Dotfiles mcp-status/mcp-dedupe delegate and fail closed below 1.0.1 |
+| GitNexus cross-project status/refresh, per-index concurrency and MCP diagnostics | DevXKit | Use `devxkit gitnexus status --all` and explicit `refresh`; Dotfiles mcp-status/mcp-dedupe delegate and fail closed below 1.1.0 |
 | WorkstationKit-specific GitNexus host checks and post-commit policy | WorkstationKit | Retained local refresh/pending helpers and shared libraries still serve the host/hook contracts; overlap is documented in the historical adoption record, not a second cross-project service |
 | Portable skills, context and delivery | DevXKit | Explicit package-owned `devxkit-*` skills distribution; project-local data stays with each consumer; no copy in Dotfiles |
-| Agent process status and transcript tail | DevXKit via thin Home Manager delegators (minimum ≥1.0.1, fail closed) | [active consumer contract](runbooks/devxkit-consumer.md); runtime auth and machine readiness remain Dotfiles |
-| Independent DevXKit package | Single user-level `uv tool` git pin; human upgrade command only | Canonical v1.0.1 commit pinned; v1.0.1 consumer baseline ([upgrade and rollback](runbooks/devxkit-consumer.md)); future upgrades require human authority; no secret in Nix/CI, no second copy, no retired DIL bootstrap |
+| Agent process status and transcript tail | DevXKit via thin Home Manager delegators (minimum ≥1.1.0, fail closed) | [active consumer contract](runbooks/devxkit-consumer.md); runtime auth and machine readiness remain Dotfiles |
+| Independent DevXKit package | Single user-level `uv tool` git pin; human upgrade command only | Canonical v1.1.0 release commit pinned; v1.1.0 consumer baseline ([upgrade and rollback](runbooks/devxkit-consumer.md)); future upgrades require human authority; no secret in Nix/CI, no second copy, no retired DIL bootstrap |
 | Authentication, caches, sessions, FirstMate/Treehouse state | Runtime tools and local machine | Mutable and untracked |
 | HOME Desktop Commander WSL (stdio DC via OpenAI Secure MCP Tunnel) | Home Manager `services.home-mcp-tunnel` on home-wsl only; runtimes pinned in `config/home-mcp-tunnel/pins.json` | Private `runtime.env` stays local; DC Remote is retired; [operator runbook](runbooks/home-mcp-tunnel.md) |
 
-Pi (`pi-coding-agent`), Herdr, Treehouse, No Mistakes, Memex, and the AXI tools are assembled by `nix/modules/pkc.nix`. Pi alone comes from the narrow `nixpkgs-pi` input; Herdr uses the official `herdrdev/herdr-nix` binary packaging flake; Treehouse uses its upstream flake; Memex uses a pinned GitHub release binary plus a conservative `programs.memex` module (no daemon). FirstMate source remains an external pinned checkout described by `config/firstmate-pin`, while Home Manager publishes only its runtime environment and personal policy. Herdr plugins Memex and herdr-reviewr are versioned by `config/herdr-plugins-pin` and reconciled with `make herdr-plugins-reconcile`; Herdr owns plugin config/state.
+Pi (`pi-coding-agent`), Herdr, Treehouse, No Mistakes, Memex, and the AXI tools are assembled by `nix/modules/pkc.nix`. Pi alone comes from the narrow `nixpkgs-pi` input; Herdr uses the official `herdrdev/herdr-nix` binary packaging flake; Treehouse uses its upstream flake; Memex uses a pinned GitHub release binary plus a conservative `programs.memex` module (no daemon). FirstMate source remains an external pinned checkout described by `config/firstmate-pin`, while Home Manager publishes only its runtime environment and personal policy. Herdr plugins Memex and herdr-reviewr are versioned by `config/herdr-plugins-pin` and reconciled with `make herdr-plugins-reconcile` (frozen default-off: registered but disabled in the Herdr 0.9.5 registry — [runbook](runbooks/herdr-frozen-plugins.md)); Herdr owns plugin config/state.
 
 Pin and compatibility details live in [PKC_TOOLCHAIN.md](PKC_TOOLCHAIN.md).
 

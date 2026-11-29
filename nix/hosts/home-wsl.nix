@@ -49,7 +49,7 @@
     force = true;
   };
 
-  # DevXKit v1.0.1 repository inventory (home only; never the office profile).
+  # DevXKit v1.1.0 repository inventory (home only; never the office profile).
   # Non-forced: an existing ~/.config/devxkit/repos.toml wins and activation fails
   # closed instead of overwriting user state. Refresh stays explicit in DevXKit;
   # this file never triggers one. Contract:

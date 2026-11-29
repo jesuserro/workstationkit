@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
-"""Deterministic Memex + herdr-reviewr pin/manifest contracts (previous review).
+"""Deterministic Memex + herdr-reviewr pin/manifest contracts.
 
-No Home Manager activation, no live Herdr mutation, no private transcript reads.
-Stub herdr on PATH for check/policy fixture coverage.
+Frozen default-off registry contract (issue #5): both pinned plugins stay
+registered at their pinned SHAs but DISABLED in the Herdr 0.9.5 registry.
+Reconciliation is fail-closed: missing/off-pin/ambiguous entries or a failed
+registry read abort with zero mutations; the script never installs, fetches,
+links or updates. No Home Manager activation, no live Herdr mutation, no
+private transcript reads. Stub herdr on PATH for check/policy fixture coverage.
 """
 
 from __future__ import annotations
@@ -72,14 +76,34 @@ def _install_herdr_stub(
     *,
     list_text: str,
     config_root: Path,
-) -> None:
-    """Minimal herdr stub: plugin list / config-dir / install / action list."""
+    disable_fail: bool = False,
+    list_fail: bool = False,
+) -> Path:
+    """Herdr 0.9.5 registry stub.
+
+    Models the verified offline/server-mediated split: list/config-dir are
+    offline registry reads; disable is server-mediated (and can be made to
+    fail like server_not_running); a failing list models an unreadable
+    registry. The install handler only records calls: frozen reconcile must
+    never invoke it, and the calls file makes any regression visible.
+    disable flips only the enabled token on the matching list line.
+    Returns the calls file recording `install <repo>` / `disable <id>` lines.
+    """
     list_file = bin_dir / "plugin-list.txt"
     list_file.write_text(list_text, encoding="utf-8")
+    calls_file = bin_dir / "herdr-calls.txt"
+    calls_file.write_text("", encoding="utf-8")
+    fail_flag = "set" if disable_fail else ""
+    list_fail_flag = "set" if list_fail else ""
     stub = textwrap.dedent(
         f"""\
         #!/usr/bin/env bash
         set -euo pipefail
+        calls="{calls_file}"
+        if [[ -n "{list_fail_flag}" && "${{1:-}}" == "plugin" && "${{2:-}}" == "list" ]]; then
+          echo 'stub-herdr: registry read failed' >&2
+          exit 1
+        fi
         if [[ "${{1:-}}" == "plugin" && "${{2:-}}" == "list" ]]; then
           cat {list_file}
           exit 0
@@ -91,7 +115,18 @@ def _install_herdr_stub(
           printf '%s\\n' "$dir"
           exit 0
         fi
+        if [[ "${{1:-}}" == "plugin" && "${{2:-}}" == "disable" ]]; then
+          id="${{3:?}}"
+          printf 'disable %s\\n' "$id" >> "$calls"
+          if [[ -n "{fail_flag}" ]]; then
+            echo '{{"id":"cli:plugin","error":{{"code":"server_not_running","message":"stub: no herdr server is running"}}}}'
+            exit 1
+          fi
+          sed -i "s/\\(${{id//./\\\\.}}.* \\)enabled\\( .*\\)/\\1disabled\\2/" {list_file}
+          exit 0
+        fi
         if [[ "${{1:-}}" == "plugin" && "${{2:-}}" == "install" ]]; then
+          printf 'install-called-anyway %s\\n' "$*" >> "$calls"
           exit 0
         fi
         if [[ "${{1:-}}" == "plugin" && "${{2:-}}" == "action" ]]; then
@@ -102,15 +137,16 @@ def _install_herdr_stub(
         """
     )
     _write_executable(bin_dir / "herdr", stub)
+    return calls_file
 
 
 def _conforming_list() -> str:
     return textwrap.dedent(
         f"""\
         2 plugins installed:
-        - nicosuave.memex (memex) enabled [github:nicosuave/memex@{MEMEX_SHA}]
+        - nicosuave.memex (memex) disabled [github:nicosuave/memex@{MEMEX_SHA}]
           config: /tmp/ignored/nicosuave.memex
-        - persiyanov.reviewr (reviewr) enabled [github:persiyanov/herdr-reviewr@{REVIEWR_SHA}]
+        - persiyanov.reviewr (reviewr) disabled [github:persiyanov/herdr-reviewr@{REVIEWR_SHA}]
           config: /tmp/ignored/persiyanov.reviewr
         """
     )
@@ -181,19 +217,24 @@ def test_reconcile_script_policy_and_safety() -> None:
     script = _read(RECONCILE)
     assert RECONCILE.stat().st_mode & 0o111
     assert "config/herdr-plugins-pin" in script
-    assert "herdr plugin install" in script
-    assert "--ref" in script
-    assert "--yes" in script
+    assert "herdr plugin disable" in script
+    assert "require_registered_state" in script
+    assert "frozen default-off" in script
     assert "upsert_root_toml_key" in script
     assert "index_on_startup" in script
     assert "auto_open" in script
-    assert "sessions --limit 0" in script
     assert "curl | sh" not in script
     assert "Does not modify FM_HOME" in script
     assert "server stop" not in script
     assert "session delete" not in script
     assert "live-handoff" not in script
     assert not re.search(r"^\s*(memex skill install|memex daemon enable)", script, re.M)
+    # No registration machinery of any kind: missing/off-pin entries fail
+    # closed, and enabling stays a manual operator decision.
+    assert "plugin install" not in script
+    assert "plugin link" not in script
+    assert "plugin update" not in script
+    assert "plugin enable" not in script
 
 
 def test_nix_mk_exposes_herdr_plugin_targets() -> None:
@@ -213,6 +254,36 @@ def test_ops_and_toolchain_docs_cover_342() -> None:
     assert "herdr-plugins-pin" in ownership
 
 
+def test_docs_cover_frozen_default_off_contract() -> None:
+    def _flat(text: str) -> str:
+        return re.sub(r"\s+", " ", text)
+
+    pkc = _flat(_read(PKC_DOC))
+    assert "default-off" in pkc
+    assert "disabled" in pkc
+    assert "fail-closed" in pkc
+    assert "never installs, fetches, links or updates" in pkc
+    assert "runbooks/herdr-frozen-plugins.md" in pkc
+    ownership = _read(TOOL_OWNERSHIP)
+    assert "disabled" in ownership
+    assert "runbooks/herdr-frozen-plugins.md" in ownership
+    runbook = _flat(_read(DOTFILES_DIR / "docs/runbooks/herdr-frozen-plugins.md"))
+    # Supported operator freeze steps and the manual reversibility note.
+    assert "herdr plugin disable nicosuave.memex" in runbook
+    assert "herdr plugin disable persiyanov.reviewr" in runbook
+    assert "herdr plugin enable <id>" in runbook
+    # Fail-closed invariant: no automatic registration of any kind.
+    assert "never installs, fetches, links or updates" in runbook
+    assert "zero mutations" in runbook
+    # Evidence anchors: pinned SHAs and the 0.9.5 registry isolation caveat.
+    assert MEMEX_SHA in runbook
+    assert REVIEWR_SHA in runbook
+    assert "HERDR_HOME" in runbook
+    assert "server_not_running" in runbook
+    # The operator-owned live transition is recorded, not an agent action.
+    assert "one-time offline two-flag registry migration" in runbook
+
+
 def test_reconcile_dry_run_succeeds_without_herdr_on_path() -> None:
     """CI runners may lack herdr; --dry-run must not require it."""
     proc = _run_reconcile("--dry-run", path_prefix="/usr/bin:/bin")
@@ -220,10 +291,15 @@ def test_reconcile_dry_run_succeeds_without_herdr_on_path() -> None:
     out = proc.stdout
     assert "[dry-run]" in out
     assert "HERDR=missing" in out
-    assert "nicosuave/memex" in out
-    assert "persiyanov/herdr-reviewr" in out
     assert MEMEX_SHA in out
     assert REVIEWR_SHA in out
+    assert "nicosuave.memex" in out
+    assert "persiyanov.reviewr" in out
+    assert "fail closed" in out
+    assert "herdr plugin disable nicosuave.memex" in out
+    assert "herdr plugin disable persiyanov.reviewr" in out
+    # No registration machinery in the intended actions.
+    assert "plugin install" not in out
     assert "ERROR: herdr not on PATH" not in proc.stderr
     assert "ERROR: herdr not on PATH" not in out
 
@@ -233,13 +309,13 @@ def test_reconcile_dry_run_succeeds() -> None:
     assert proc.returncode == 0, proc.stderr
     out = proc.stdout
     assert "[dry-run]" in out
-    assert "nicosuave/memex" in out
-    assert "persiyanov/herdr-reviewr" in out
-    assert MEMEX_SHA in out
-    assert REVIEWR_SHA in out
+    assert "herdr plugin disable nicosuave.memex" in out
+    assert "herdr plugin disable persiyanov.reviewr" in out
+    assert "fail closed" in out
+    assert "plugin install" not in out
 
 
-def test_check_accepts_conforming_enabled_pin_and_policy(tmp_path: Path) -> None:
+def test_check_accepts_conforming_frozen_disabled_state(tmp_path: Path) -> None:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     config_root = tmp_path / "configs"
@@ -263,6 +339,18 @@ def test_check_accepts_conforming_enabled_pin_and_policy(tmp_path: Path) -> None
 @pytest.mark.parametrize(
     ("list_text", "memex_toml", "reviewr_toml", "needle"),
     [
+        # Frozen plugin re-enabled: policy violation with the supported CLI fix.
+        (
+            textwrap.dedent(
+                f"""\
+                - nicosuave.memex (memex) enabled [github:nicosuave/memex@{MEMEX_SHA}]
+                - persiyanov.reviewr (reviewr) disabled [github:persiyanov/herdr-reviewr@{REVIEWR_SHA}]
+                """
+            ),
+            "index_on_startup = false\n",
+            "auto_open = false\n",
+            "is enabled",
+        ),
         (
             textwrap.dedent(
                 f"""\
@@ -272,13 +360,13 @@ def test_check_accepts_conforming_enabled_pin_and_policy(tmp_path: Path) -> None
             ),
             "index_on_startup = false\n",
             "auto_open = false\n",
-            "disabled",
+            "is enabled",
         ),
         (
             textwrap.dedent(
                 f"""\
-                - nicosuave.memex (memex) enabled [github:nicosuave/memex@{'a' * 40}]
-                - persiyanov.reviewr (reviewr) enabled [github:persiyanov/herdr-reviewr@{REVIEWR_SHA}]
+                - nicosuave.memex (memex) disabled [github:nicosuave/memex@{'a' * 40}]
+                - persiyanov.reviewr (reviewr) disabled [github:persiyanov/herdr-reviewr@{REVIEWR_SHA}]
                 """
             ),
             "index_on_startup = false\n",
@@ -300,7 +388,7 @@ def test_check_accepts_conforming_enabled_pin_and_policy(tmp_path: Path) -> None
         (
             textwrap.dedent(
                 f"""\
-                - persiyanov.reviewr (reviewr) enabled [github:persiyanov/herdr-reviewr@{REVIEWR_SHA}]
+                - persiyanov.reviewr (reviewr) disabled [github:persiyanov/herdr-reviewr@{REVIEWR_SHA}]
                 """
             ),
             "index_on_startup = false\n",
@@ -370,18 +458,6 @@ def test_policy_upsert_keeps_sectioned_unrelated_settings(tmp_path: Path) -> Non
         encoding="utf-8",
     )
     _install_herdr_stub(bin_dir, list_text=_conforming_list(), config_root=config_root)
-    # Provide a fake memex so real reconcile path can proceed past PATH checks.
-    _write_executable(
-        bin_dir / "memex",
-        textwrap.dedent(
-            """\
-            #!/usr/bin/env bash
-            if [[ "${1:-}" == "--version" ]]; then echo "memex 0.31.1"; exit 0; fi
-            if [[ "${1:-}" == "sessions" ]]; then exit 0; fi
-            exit 0
-            """
-        ),
-    )
     proc = _run_reconcile(path_prefix=f"{bin_dir}:/usr/bin:/bin")
     assert proc.returncode == 0, proc.stderr + proc.stdout
     text = (reviewr / "config.toml").read_text(encoding="utf-8")
@@ -396,10 +472,244 @@ def test_policy_upsert_keeps_sectioned_unrelated_settings(tmp_path: Path) -> Non
     assert "[other]" in text
     assert "x = 1" in text
     assert not re.search(r"(?m)^auto_open\s*=", rest)
+    # Already-frozen entries are left alone: no re-registration, no freeze call.
+    calls = (bin_dir / "herdr-calls.txt").read_text(encoding="utf-8")
+    assert calls == ""
     # Idempotent second reconcile.
     proc2 = _run_reconcile(path_prefix=f"{bin_dir}:/usr/bin:/bin")
     assert proc2.returncode == 0, proc2.stderr + proc2.stdout
     assert (reviewr / "config.toml").read_text(encoding="utf-8") == text
+    assert (bin_dir / "herdr-calls.txt").read_text(encoding="utf-8") == calls
+
+
+def _enabled_list() -> str:
+    return textwrap.dedent(
+        f"""\
+        - nicosuave.memex (memex) enabled [github:nicosuave/memex@{MEMEX_SHA}]
+        - persiyanov.reviewr (reviewr) enabled [github:persiyanov/herdr-reviewr@{REVIEWR_SHA}]
+        """
+    )
+
+
+def _seed_policy_configs(config_root: Path) -> None:
+    for plugin_id, key in (
+        ("nicosuave.memex", "index_on_startup"),
+        ("persiyanov.reviewr", "auto_open"),
+    ):
+        cfg = config_root / plugin_id
+        cfg.mkdir(parents=True, exist_ok=True)
+        (cfg / "config.toml").write_text(f"{key} = false\n", encoding="utf-8")
+
+
+def test_reconcile_freezes_enabled_entries_without_reinstall(tmp_path: Path) -> None:
+    """Enabled-at-pin entries are frozen via disable, never re-registered."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    config_root = tmp_path / "configs"
+    _seed_policy_configs(config_root)
+    calls = _install_herdr_stub(bin_dir, list_text=_enabled_list(), config_root=config_root)
+    proc = _run_reconcile(path_prefix=f"{bin_dir}:/usr/bin:/bin")
+    assert proc.returncode == 0, proc.stderr + proc.stdout
+    calls_text = calls.read_text(encoding="utf-8")
+    assert "install" not in calls_text
+    assert "disable nicosuave.memex" in calls_text
+    assert "disable persiyanov.reviewr" in calls_text
+    # Post-reconcile registry shows both disabled at the pinned SHAs.
+    final_list = (bin_dir / "plugin-list.txt").read_text(encoding="utf-8")
+    assert f"- nicosuave.memex (memex) disabled [github:nicosuave/memex@{MEMEX_SHA}]" in final_list
+    assert (
+        f"- persiyanov.reviewr (reviewr) disabled "
+        f"[github:persiyanov/herdr-reviewr@{REVIEWR_SHA}]" in final_list
+    )
+    assert "OK: herdr plugins reconciled" in proc.stdout
+
+
+def test_reconcile_freezes_only_enabled_and_preserves_unrelated(tmp_path: Path) -> None:
+    """A disabled entry and an unrelated third entry are never touched."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    config_root = tmp_path / "configs"
+    _seed_policy_configs(config_root)
+    list_text = textwrap.dedent(
+        f"""\
+        - some.other.plugin (other) enabled [local:/opt/other]
+        - nicosuave.memex (memex) enabled [github:nicosuave/memex@{MEMEX_SHA}]
+        - persiyanov.reviewr (reviewr) disabled [github:persiyanov/herdr-reviewr@{REVIEWR_SHA}]
+        """
+    )
+    calls = _install_herdr_stub(bin_dir, list_text=list_text, config_root=config_root)
+    proc = _run_reconcile(path_prefix=f"{bin_dir}:/usr/bin:/bin")
+    assert proc.returncode == 0, proc.stderr + proc.stdout
+    calls_text = calls.read_text(encoding="utf-8")
+    assert "disable nicosuave.memex" in calls_text
+    assert "disable persiyanov.reviewr" not in calls_text
+    assert "install" not in calls_text
+    final_list = (bin_dir / "plugin-list.txt").read_text(encoding="utf-8")
+    # Unrelated entry and already-frozen entry preserved verbatim.
+    assert "- some.other.plugin (other) enabled [local:/opt/other]" in final_list
+    assert (
+        f"- persiyanov.reviewr (reviewr) disabled "
+        f"[github:persiyanov/herdr-reviewr@{REVIEWR_SHA}]" in final_list
+    )
+
+
+def _snapshot_tree(root: Path) -> dict[str, str | None]:
+    return {
+        str(p.relative_to(root)): (p.read_text(encoding="utf-8") if p.is_file() else None)
+        for p in sorted(root.rglob("*"))
+    }
+
+
+@pytest.mark.parametrize(
+    ("list_text", "needle"),
+    [
+        # Missing registration: no fetch, no install, no writes.
+        (
+            textwrap.dedent(
+                f"""\
+                - persiyanov.reviewr (reviewr) disabled [github:persiyanov/herdr-reviewr@{REVIEWR_SHA}]
+                """
+            ),
+            "is not registered",
+        ),
+        # Off-pin registration: fail closed before any write.
+        (
+            textwrap.dedent(
+                f"""\
+                - nicosuave.memex (memex) enabled [github:nicosuave/memex@{'a' * 40}]
+                - persiyanov.reviewr (reviewr) disabled [github:persiyanov/herdr-reviewr@{REVIEWR_SHA}]
+                """
+            ),
+            "not at the pinned SHA",
+        ),
+        # Duplicate exact IDs are ambiguous, even if both pins match.
+        (
+            _conforming_list()
+            + f"\n- nicosuave.memex (duplicate) enabled [github:nicosuave/memex@{MEMEX_SHA}]\n",
+            "ambiguous registry state",
+        ),
+        # A similarly named unrelated plugin is not the pinned registration.
+        (
+            textwrap.dedent(
+                f"""\
+                - other.nicosuave.memex (other) disabled [github:nicosuave/memex@{MEMEX_SHA}]
+                - persiyanov.reviewr (reviewr) disabled [github:persiyanov/herdr-reviewr@{REVIEWR_SHA}]
+                """
+            ),
+            "is not registered",
+        ),
+        # Ambiguous state token: fail closed before any write.
+        (
+            textwrap.dedent(
+                f"""\
+                - nicosuave.memex (memex) [github:nicosuave/memex@{MEMEX_SHA}]
+                - persiyanov.reviewr (reviewr) disabled [github:persiyanov/herdr-reviewr@{REVIEWR_SHA}]
+                """
+            ),
+            "ambiguous registry state",
+        ),
+    ],
+)
+def test_reconcile_fails_closed_without_writes(
+    tmp_path: Path, list_text: str, needle: str
+) -> None:
+    """Missing/off-pin/ambiguous registrations abort before any write:
+    no disable, no install, no policy upserts, registry list unchanged."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    config_root = tmp_path / "configs"
+    _seed_policy_configs(config_root)
+    before_configs = _snapshot_tree(config_root)
+    calls = _install_herdr_stub(bin_dir, list_text=list_text, config_root=config_root)
+    before_list = (bin_dir / "plugin-list.txt").read_text(encoding="utf-8")
+    proc = _run_reconcile(path_prefix=f"{bin_dir}:/usr/bin:/bin")
+    assert proc.returncode != 0, proc.stdout + proc.stderr
+    combined = proc.stdout + proc.stderr
+    assert needle in combined
+    assert "refusing to reconcile" in combined
+    assert "OK: herdr plugins reconciled" not in combined
+    # Zero mutations: no freeze or install calls, configs and list untouched.
+    assert calls.read_text(encoding="utf-8") == ""
+    assert _snapshot_tree(config_root) == before_configs
+    assert (bin_dir / "plugin-list.txt").read_text(encoding="utf-8") == before_list
+
+
+def test_reconcile_fails_closed_on_failed_registry_read(tmp_path: Path) -> None:
+    """A failed `herdr plugin list` aborts before any write."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    config_root = tmp_path / "configs"
+    _seed_policy_configs(config_root)
+    before_configs = _snapshot_tree(config_root)
+    calls = _install_herdr_stub(
+        bin_dir,
+        list_text=_conforming_list(),
+        config_root=config_root,
+        list_fail=True,
+    )
+    before_list = (bin_dir / "plugin-list.txt").read_text(encoding="utf-8")
+    proc = _run_reconcile(path_prefix=f"{bin_dir}:/usr/bin:/bin")
+    assert proc.returncode != 0, proc.stdout + proc.stderr
+    combined = proc.stdout + proc.stderr
+    assert "herdr plugin list failed" in combined
+    assert "refusing to reconcile without a readable registry" in combined
+    assert "OK: herdr plugins reconciled" not in combined
+    assert calls.read_text(encoding="utf-8") == ""
+    assert _snapshot_tree(config_root) == before_configs
+    assert (bin_dir / "plugin-list.txt").read_text(encoding="utf-8") == before_list
+
+
+def test_check_fails_closed_on_failed_registry_read(tmp_path: Path) -> None:
+    """--check reports the unreadable registry instead of fake missing entries."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    config_root = tmp_path / "configs"
+    calls = _install_herdr_stub(
+        bin_dir,
+        list_text=_conforming_list(),
+        config_root=config_root,
+        list_fail=True,
+    )
+    proc = _run_reconcile("--check", path_prefix=f"{bin_dir}:/usr/bin:/bin")
+    assert proc.returncode != 0, proc.stdout + proc.stderr
+    combined = proc.stdout + proc.stderr
+    assert "herdr plugin list failed" in combined
+    assert "cannot verify the registry" in combined
+    assert "missing from herdr plugin list" not in combined
+    assert calls.read_text(encoding="utf-8") == ""
+
+
+def test_reconcile_fails_closed_when_disable_needs_server(tmp_path: Path) -> None:
+    """server_not_running on freeze: nonzero exit, actionable guidance, no
+    policy writes, and no false OK line."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    config_root = tmp_path / "configs"
+    _seed_policy_configs(config_root)
+    before = {
+        p: p.read_text(encoding="utf-8") for p in config_root.rglob("config.toml")
+    }
+    calls = _install_herdr_stub(
+        bin_dir,
+        list_text=_enabled_list(),
+        config_root=config_root,
+        disable_fail=True,
+    )
+    proc = _run_reconcile(path_prefix=f"{bin_dir}:/usr/bin:/bin")
+    assert proc.returncode != 0
+    combined = proc.stdout + proc.stderr
+    assert "ERROR: herdr plugin disable nicosuave.memex failed" in combined
+    assert "running server" in combined
+    assert "herdr plugin disable nicosuave.memex" in combined
+    assert "OK: herdr plugins reconciled" not in combined
+    # Fail-closed ordering: freeze precedes policy writes, configs untouched.
+    after = {
+        p: p.read_text(encoding="utf-8") for p in config_root.rglob("config.toml")
+    }
+    assert after == before
+    calls_text = calls.read_text(encoding="utf-8")
+    assert "disable nicosuave.memex" in calls_text
+    assert "install" not in calls_text
 
 
 def test_memex_package_evaluates_and_matches_version() -> None:
@@ -435,6 +745,10 @@ def test_memex_package_evaluates_and_matches_version() -> None:
         "curl|sh",
         "memex daemon enable",
         "skill install",
+        "plugin install",
+        "plugin link",
+        "plugin update",
+        "plugin enable",
     ],
 )
 def test_reconcile_forbids_surprise_install_paths(forbidden: str) -> None:
