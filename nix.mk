@@ -1,3 +1,5 @@
+NIX_MK_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+
 .PHONY: nix-check home-build home-build-all pkc-acpx-check workstation-check docker-wsl-doctor firstmate-reconcile firstmate-check herdr-plugins-reconcile herdr-plugins-check
 
 # These targets never install Nix or activate a Home Manager generation.
@@ -19,7 +21,17 @@ home-build:
 		exit 1; \
 	}
 	@set -eu; \
-		result_path="$$(nix build --no-update-lock-file --no-link --print-out-paths '.#homeConfigurations."$(NIX_HOME_PROFILE)".activationPackage')"; \
+		case "$(NIX_HOME_PROFILE)" in \
+			jesus@home-wsl) \
+				result_path="$$(python3 "$(NIX_MK_DIR)/scripts/home_mcp_host_selector.py" -- \
+					nix build --impure --no-update-lock-file --no-link --print-out-paths \
+					'.#homeConfigurations."$(NIX_HOME_PROFILE)".activationPackage')" \
+				;; \
+			*) \
+				result_path="$$(nix build --no-update-lock-file --no-link --print-out-paths \
+					'.#homeConfigurations."$(NIX_HOME_PROFILE)".activationPackage')" \
+				;; \
+		esac; \
 		set -- $$result_path; \
 		if [ "$$#" -ne 1 ]; then \
 			echo "Expected one Home Manager build output, got $$#." >&2; \

@@ -26,10 +26,14 @@ clients with `make ai-mcp-render`; do not patch generated clients independently.
 A vault is local private data, not a public repository dependency. Optional
 service endpoints require local configuration and native authentication.
 
-The home tunnel uses a generic default hostname. Set
-`services.home-mcp-tunnel.hostName` in the home profile for the actual host;
-the office profile must not inherit home-only services. No endpoint or auth
-readiness is implied by a successful build. See the tunnel runbook.
+The home tunnel uses a generic placeholder in public/pure builds. A real HOME
+generation must use the owner-only
+`~/.config/workstation/home-mcp-tunnel-hostname` selector through
+the HOME-only `make home-build` route and impure Nix evaluation. A provisioned
+tunnel refuses activation with the placeholder or a selector that does not
+match the current host. The office profile neither reads the selector nor
+inherits home-only services. No endpoint or auth readiness is implied by a
+successful build. See the tunnel runbook.
 
 ## Local Codex project trust
 

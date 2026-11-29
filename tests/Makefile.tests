@@ -422,6 +422,7 @@ test-pkc:
 		"$(CURDIR)/tests/python/test_windows_update_exit.py" \
 		"$(CURDIR)/tests/python/test_shell_completion.py" \
 		"$(CURDIR)/tests/python/test_herdr_admin.py" \
+		"$(CURDIR)/tests/python/test_home_mcp_host_selector.py" \
 		"$(CURDIR)/tests/python/test_home_mcp_tunnel.py" \
 		"$(CURDIR)/tests/python/test_upstream_pins.py" \
 		-q

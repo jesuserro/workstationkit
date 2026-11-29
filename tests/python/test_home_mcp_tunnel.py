@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import os
 import re
 import shlex
 import shutil
@@ -39,6 +40,7 @@ def evaluated():
         ) f.homeConfigurations;
         unit = home.systemd.user.services.home-mcp-tunnel;
         runtimeActivation = home.home.activation.installHomeMcpTunnelRuntimes;
+        hostActivation = home.home.activation.validateHomeMcpTunnelHost;
         runtimeBuilder = home.home.extraBuilderCommands;
         officeRuntimeBuilder = office.home.extraBuilderCommands;
         officeHasTunnel = office.systemd.user.services ? home-mcp-tunnel;
@@ -53,6 +55,7 @@ def evaluated():
         capture_output=True,
         text=True,
         check=False,
+        env={**os.environ, "WORKSTATIONKIT_HOME_MCP_HOST": "synthetic-home"},
     )
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
@@ -82,9 +85,9 @@ def test_service_exists_only_on_home_wsl(evaluated):
     }
 
 
-def test_unit_is_inactive_without_private_env_runtimes_or_host(evaluated):
+def test_unit_keeps_private_host_and_path_conditions(evaluated):
     unit = evaluated["unit"]["Unit"]
-    assert unit["ConditionHost"] == "home-host"
+    assert unit["ConditionHost"] == "synthetic-home"
     assert unit["ConditionPathExists"] == [RUNTIME_ENV, TUNNEL_CLIENT, ENTRYPOINT]
     assert evaluated["unit"]["Service"]["EnvironmentFile"] == RUNTIME_ENV
 
@@ -107,6 +110,19 @@ def test_unit_is_inactive_without_private_env_runtimes_or_host(evaluated):
         assert not {"network.target", "network-online.target"}.intersection(
             unit.get(directive, [])
         )
+
+
+def test_activation_reconciles_provisioned_host_before_write_boundary(evaluated):
+    activation = evaluated["hostActivation"]
+    assert "writeBoundary" in activation["before"]
+    data = activation["data"]
+    assert RUNTIME_ENV in data
+    assert "/proc/sys/kernel/hostname" in data
+    assert "home-host" in data
+    assert "synthetic-home" in data
+    assert "private host selector is missing" in data
+    assert "does not match this host" in data
+    assert "ConditionPathExists" not in data
 
 
 def test_private_runtime_env_is_never_managed_or_inlined(evaluated):

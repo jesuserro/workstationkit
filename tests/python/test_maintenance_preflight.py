@@ -140,7 +140,9 @@ def test_preview_and_dry_run_leave_state_and_git_unchanged(tmp_path):
     }
 
 
-@pytest.mark.parametrize("preparation", ["legacy", "ready", "failed"])
+@pytest.mark.parametrize(
+    "preparation", ["legacy", "ready", "failed", "placeholder-old"]
+)
 def test_maintenance_runtime_preparation_and_activation_failure(tmp_path, preparation):
     # Bash functions mock every Git/Nix/activation boundary; no host mutation.
     source = tmp_path / "source"
@@ -152,6 +154,24 @@ def test_maintenance_runtime_preparation_and_activation_failure(tmp_path, prepar
         for n in ("nixpkgs", "home-manager", "nixpkgs-unstable")
     }
     (source / "flake.lock").write_text(json.dumps({"nodes": nodes}))
+    (source / "scripts").mkdir()
+    (source / "scripts/home_mcp_host_selector.py").write_text(
+        """#!/usr/bin/env python3
+import os
+import sys
+from pathlib import Path
+
+args = sys.argv[1:]
+if "--check-unit" in args:
+    unit = Path(args[args.index("--check-unit") + 1]).read_text()
+    raise SystemExit(0 if "ConditionHost=fixture-home\\n" in unit else 78)
+if "--check" in args:
+    raise SystemExit(0)
+command = args[args.index("--") + 1:]
+os.execv("/bin/bash", ["bash", "-c", 'nix "$@"', "bash", *command[1:]])
+""",
+        encoding="utf-8",
+    )
     subprocess.run(["git", "-C", str(source), "add", "."], check=True)
     subprocess.run(
         [
@@ -186,6 +206,10 @@ def test_maintenance_runtime_preparation_and_activation_failure(tmp_path, prepar
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("#!/bin/bash\n" + body + "\n")
         path.chmod(0o755)
+    old_unit = tmp_path / "old/home-files/.config/systemd/user/home-mcp-tunnel.service"
+    old_unit.parent.mkdir(parents=True)
+    old_condition = "home-host" if preparation == "placeholder-old" else "fixture-home"
+    old_unit.write_text(f"[Unit]\nConditionHost={old_condition}\n", encoding="utf-8")
     profile = tmp_path / "profile"
     profile.symlink_to(tmp_path / "old")
     if preparation != "legacy":
@@ -225,6 +249,7 @@ readlink() { command readlink -f "$PROFILE"; }
         "TRACE": str(trace),
         "PROFILE": str(profile),
     }
+    env.pop("WORKSTATIONKIT_ROOT", None)
     result = subprocess.run(
         ["bash", str(ROOT / "scripts/maintenance/manual-linux.sh"), "--run"],
         check=False,
@@ -233,7 +258,10 @@ readlink() { command readlink -f "$PROFILE"; }
         text=True,
         timeout=15,
     )
-    assert profile.readlink() == tmp_path / "old"
+    expected_profile = (
+        candidate if preparation == "placeholder-old" else tmp_path / "old"
+    )
+    assert profile.readlink() == expected_profile
     latest = (tmp_path / "state/dotfiles/manual-maintenance/latest.tsv").read_text()
     assert "status=FAIL" in latest
     if preparation == "failed":
@@ -241,6 +269,11 @@ readlink() { command readlink -f "$PROFILE"; }
         assert trace.read_text() == "prepare\n"
         assert "Home Manager activation skipped" in result.stdout
         assert "phase=prepare-home-mcp-tunnel" in latest and "exit=43" in latest
+    elif preparation == "placeholder-old":
+        assert result.returncode == 42, result.stdout + result.stderr
+        assert trace.read_text() == "prepare\ncandidate\n"
+        assert "previous generation recovery refused" in result.stdout
+        assert "rollback" not in trace.read_text()
     else:
         assert result.returncode == 42, result.stdout + result.stderr
         expected = (

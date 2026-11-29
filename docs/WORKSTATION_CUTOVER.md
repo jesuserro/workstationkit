@@ -53,6 +53,10 @@ make home-build NIX_HOME_PROFILE=jesus@<profile>
 ./result/activate                        # only a human, only when ready
 ```
 
+Before selecting `jesus@home-wsl`, provision and validate the private 0600 HOME
+tunnel selector as documented in `docs/NIX_HOME_MANAGER.md`. The selected HOME
+build consumes it without printing it; office and `workstation-check` stay pure.
+
 ## 3. Re-point what lives outside Home Manager
 
 - [ ] Legacy symlinks from step 0 → targets under `~/workstationkit` (or retire them).
