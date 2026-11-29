@@ -27,6 +27,25 @@ installed tools, or active processes to satisfy the freeze—especially live
 Serena/GitNexus MCP used by Codex. Scheduled lock/release proposal jobs are
 unchanged; humans simply do not promote frozen pins while the policy holds.
 
+Frozen Herdr compatibility plugins follow a **default-off registry contract**
+(issue #5): `nicosuave.memex` and `persiyanov.reviewr` stay registered at
+their pinned SHAs for compatibility, but **disabled** in the Herdr 0.9.5
+plugin registry so their startup/event hooks never execute. The root policy
+flags (Memex `index_on_startup=false`, reviewr `auto_open=false`) remain in
+place as defense-in-depth for any manual re-enable. `make
+herdr-plugins-check` verifies that state; `make herdr-plugins-reconcile`
+restores it **fail-closed**: both registrations must already exist at the
+pinned SHAs before any write — a missing entry, a pin mismatch, an ambiguous
+state or an unreadable registry aborts with zero mutations, because frozen
+reconcile never installs, fetches, links or updates (Herdr 0.9.5
+re-registration resets `enabled=true`, so an automatic install path would
+itself violate the freeze). Existing enabled entries are frozen through the
+server-mediated `herdr plugin disable`; already-disabled entries are left
+alone so a fully frozen machine reconciles offline. Re-enabling a frozen
+plugin is a manual operator decision, never a WSK action. Operator steps
+and audit evidence:
+[runbooks/herdr-frozen-plugins.md](runbooks/herdr-frozen-plugins.md).
+
 ## Canonical roles
 
 | Role | Owner | Notes |
@@ -62,7 +81,7 @@ Recorded in the repository:
 | FirstMate | exact commit in `config/firstmate-pin` | external checkout only (not a flake input) |
 | no-mistakes | **v1.84.0** Linux amd64 release binary | `nix/pkgs/no-mistakes.nix` (FM floor ≥ 1.46.0) |
 | Memex | **0.31.1** Linux x86_64 release binary | `nix/pkgs/memex.nix` + `nix/modules/memex.nix`; upstream flake source build avoided (no cache / rust-overlay). Ops: dotfiles-342-memex-reviewr.md |
-| Herdr plugins (Memex + reviewr) | exact SHAs in `config/herdr-plugins-pin` | `make herdr-plugins-reconcile` / `herdr-plugins-check`; `auto_open=false`, Memex `index_on_startup=false` |
+| Herdr plugins (Memex + reviewr) | exact SHAs in `config/herdr-plugins-pin` | `make herdr-plugins-reconcile` / `herdr-plugins-check`; frozen default-off: both registered but **disabled** in the Herdr 0.9.5 registry, `auto_open=false`, Memex `index_on_startup=false`; reconcile is fail-closed (no fetch, no install) |
 | acpx | **0.19.4** npm tarball + vendored lock | `nix/pkgs/axi/acpx.nix` via `mk-npm-cli.nix`; ACP bridge for No Mistakes native `cursor` alias; not in FirstMate `COMMON_TOOLS` |
 | gh-axi | **0.1.35** npm tarball + vendored lock | `nix/pkgs/axi/gh-axi.nix` (FM floor ≥ 0.1.29) |
 | chrome-devtools-axi | **0.1.38** npm tarball + vendored lock | `nix/pkgs/axi/chrome-devtools-axi.nix` |
@@ -333,7 +352,7 @@ Pi and Cursor currently document native discovery of both `.agents/skills/` and 
 
 **No new Dotfiles global skill catalog.** [ADR 0003](adr/0003-skills-architecture.md) is superseded; the former `ai/assets/skills/` / Chezmoi-symlink design is historical. Home Manager publishes the personal policy and authorized workstation tools, not a second shared skill registry. Avoid unreviewed copies/symlinks into every agent directory.
 
-DevXKit v1.0.1 is an **independent, opt-in product**, not the active PKC/DIL supervisor. Its packaged `devxkit-*` skills support `devxkit skills install --dry-run`, `devxkit skills install` (default target `~/.agents/skills`) and `devxkit skills export <path>`. Availability is not evidence of installation or native discovery. The [consumer contract](runbooks/devxkit-consumer.md) pins the canonical commit and defines the v1.0.1 installation baseline; future upgrades remain separately authorized gates. Source pin and distribution compatibility are separate from Home Manager.
+DevXKit v1.1.0 is an **independent, opt-in product**, not the active PKC/DIL supervisor. Its packaged `devxkit-*` skills support `devxkit skills install --dry-run`, `devxkit skills install` (default target `~/.agents/skills`) and `devxkit skills export <path>`. Availability is not evidence of installation or native discovery. The [consumer contract](runbooks/devxkit-consumer.md) pins the canonical commit and defines the v1.1.0 installation baseline; future upgrades remain separately authorized gates. Source pin and distribution compatibility are separate from Home Manager.
 
 For the optional issue-to-Draft-PR workflow, reuse the independent distribution's `devxkit-agent-flow` skill. Verify explicit installation and native harness discovery separately; do not copy skills into Dotfiles or treat availability as permission to publish. The [direct workflow](AGENT_WORKFLOW.md) remains usable without DevXKit.
 

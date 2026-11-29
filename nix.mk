@@ -78,8 +78,10 @@ firstmate-reconcile:
 firstmate-check:
 	@bash "$(CURDIR)/scripts/reconcile-firstmate.sh" --check
 
-# Pin/reconcile Herdr plugins (Memex + reviewr). Does not activate Home Manager.
-# Requires HM-published herdr + memex on PATH for a real reconcile (not dry-run).
+# Verify/reconcile frozen default-off Herdr plugins (Memex + reviewr).
+# Does not activate Home Manager. Requires HM-published herdr on PATH (and a
+# running Herdr server only when a pinned entry still needs freezing).
+# Fail-closed: never installs, fetches, links or updates.
 herdr-plugins-reconcile:
 	@bash "$(CURDIR)/scripts/reconcile-herdr-plugins.sh"
 

@@ -18,7 +18,7 @@ worktree visibility procedures below apply only to that opted-in workflow.
 `agent-status` / `agent-tail` and `gnx-mcp-status` / `gnx-mcp-dedupe` delegate
 to the pinned DevXKit CLI ([pinned consumer cutover](runbooks/devxkit-consumer.md))
 and fail closed with the human pin-upgrade command when `devxkit` is missing or
-older than the minimum stable release 1.0.1. Everything else keeps its current
+older than the minimum stable release 1.1.0. Everything else keeps its current
 owner; see [AGENT_OBSERVABILITY.md](AGENT_OBSERVABILITY.md).
 
 Ordinary diagnostics are read-only; explicit `RENEW=1` alone permits native renewal. No model, login, signal or inferred success. Details:

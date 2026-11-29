@@ -27,9 +27,10 @@ orchestration protocol. Do not edit the upstream checkout from this repository.
   switches the same `uv tool` owner. Apply `devxkit skills install` only after a conflict-free
   preview.
 
-The active baseline is DevXKit **v1.0.1** at commit
-`da65ccd6128baaa08f919898e77c8819141f2515`. The v0.9.15 launch baseline remains
-historical rollout context, not an accepted executable minimum.
+The active baseline is DevXKit **v1.1.0** at release commit
+`d46edb087a25cc73ced3ac9755b860274c4a6239` (tag `v1.1.0`, linear descendant of v1.0.1).
+The previous v1.0.1 baseline (`da65ccd6128baaa08f919898e77c8819141f2515`) and the
+v0.9.15 launch baseline remain historical rollout context, not accepted executable minimums.
 
 ## Active surfaces
 

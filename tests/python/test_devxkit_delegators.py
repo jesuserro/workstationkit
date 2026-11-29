@@ -1,4 +1,4 @@
-"""Deterministic fake-wrapper contracts for the DevXKit delegators (v1.0.1 baseline).
+"""Deterministic fake-wrapper contracts for the DevXKit delegators (v1.1.0 baseline).
 
 The wrappers exec the pinned DevXKit CLI; these tests never require a real devxkit.
 A fake ``devxkit`` on PATH controls version output, captured argv, stdout/stderr
@@ -19,7 +19,7 @@ GATE = ROOT / "scripts" / "lib" / "devxkit_delegator.sh"
 GNX_STATUS = ROOT / "scripts" / "gnx-mcp-status.sh"
 GNX_DEDUPE = ROOT / "scripts" / "gnx-mcp-dedupe.sh"
 WORKSTATION = ROOT / "nix" / "modules" / "workstation.nix"
-CUTOVER_VERSION = "1.0.1"
+CUTOVER_VERSION = "1.1.0"
 # The helper is the only executable pin authority; finalizing it needs no test edit.
 CUTOVER_COMMIT = re.search(
     r'^DEVXKIT_CUTOVER_COMMIT="([0-9a-f]{40})"$', GATE.read_text(), re.MULTILINE
@@ -112,6 +112,16 @@ def test_gate_fails_closed_on_old_installed_version(tmp_path: Path) -> None:
     assert "found: 0.9.15" in result.stderr
     assert "Refusing; no legacy fallback." in result.stderr
     assert CUTOVER_COMMIT in result.stderr
+    # The previous v1.0.1 consumer baseline (and any later 1.0.x) is now refused.
+    for index, previous in enumerate(("1.0.1", "1.0.99")):
+        bin_dir = tmp_path / f"bin-previous-{index}"
+        _write_fake_devxkit(bin_dir, version_line=f"devxkit {previous}")
+        result = _run_gate(
+            "agent-tail", 3, ["agent", "tail", "codex"], path_entries=bin_dir
+        )
+        assert result.returncode == 3
+        assert f"found: {previous}" in result.stderr
+        assert result.stdout == ""
     # The gnx scripts keep their own failure exit (1), never the agent code.
     for script in (GNX_STATUS, GNX_DEDUPE):
         result = _run_script(script, path_entries=tmp_path / "bin")
@@ -122,9 +132,9 @@ def test_gate_fails_closed_on_old_installed_version(tmp_path: Path) -> None:
 def test_gate_fails_closed_on_unreadable_version(tmp_path: Path) -> None:
     cases = [
         ("", 0), ("not a version at all", 0), ("boom", 3),
-        ("devxkit 1.0.1rc1", 0), ("devxkit 1.0.1.dev1", 0),
-        ("devxkit 1.0.1 extra", 0), ("devx 1.0.1", 0),
-        ("devxkit 1.0.1", 1), ("devxkit 1.0", 0),
+        ("devxkit 1.1.0rc1", 0), ("devxkit 1.1.0.dev1", 0),
+        ("devxkit 1.1.0 extra", 0), ("devx 1.1.0", 0),
+        ("devxkit 1.1.0", 1), ("devxkit 1.1", 0),
     ]
     for index, (version_line, version_exit) in enumerate(cases):
         bin_dir = tmp_path / f"bin-unreadable-{index}"
@@ -165,7 +175,7 @@ def test_gate_execs_exact_argv_output_and_exit_codes(tmp_path: Path) -> None:
 
 def test_gate_accepts_the_exact_cutover_and_newer_versions(tmp_path: Path) -> None:
     for index, version_line in enumerate(
-        (f"devxkit {CUTOVER_VERSION}", "devxkit 1.0.2", "devxkit 2.0.0")
+        (f"devxkit {CUTOVER_VERSION}", "devxkit 1.1.1", "devxkit 1.2.0", "devxkit 1.10.0", "devxkit 2.0.0")
     ):
         bin_dir = tmp_path / f"bin-accepted-{index}"
         _write_fake_devxkit(bin_dir, version_line=version_line)
@@ -250,7 +260,7 @@ def test_delegation_ignores_inherited_legacy_override(tmp_path: Path) -> None:
     fake = bin_dir / "devxkit"
     fake.write_text(
         '#!/bin/bash\n'
-        'if [[ "$1" == --version ]]; then echo "devxkit 1.0.1"; exit 0; fi\n'
+        f'if [[ "$1" == --version ]]; then echo "devxkit {CUTOVER_VERSION}"; exit 0; fi\n'
         '[[ ! -v DEVXKIT_DOTFILES_ROOT && ! -v DEVX_DOTFILES_ROOT ]] || exit 99\n'
         'printf "%s\\n" "$@"\n', encoding="utf-8"
     )
