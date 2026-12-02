@@ -981,7 +981,7 @@ def _table(rows: list[dict], columns: Sequence[tuple[str, str]]) -> str:
 
 
 def print_inventory(payload: dict) -> None:
-    print("Dotfiles version inventory (read-only)")
+    print("WorkstationKit version inventory (read-only)")
     print(f"Generated: {payload['generated_at']}")
     print(_table(payload["items"], [("name", "Tool"), ("status", "Status"), ("version", "Version"), ("owner", "Owner"), ("path", "Path")]))
     if payload.get("duplicates"):
@@ -1013,7 +1013,7 @@ def print_inventory(payload: dict) -> None:
 
 
 def print_outdated(payload: dict) -> None:
-    print("Dotfiles update candidates (read-only)")
+    print("WorkstationKit update candidates (read-only)")
     print(f"Generated: {payload['generated_at']}")
     print(_table(payload["candidates"], [("manager", "Manager"), ("name", "Name"), ("current", "Current"), ("available", "Available"), ("status", "Status"), ("scope", "Scope")]))
     print("\nNotes:")
@@ -1022,7 +1022,7 @@ def print_outdated(payload: dict) -> None:
 
 
 def print_diff(payload: dict) -> None:
-    print("Dotfiles version diff (read-only)")
+    print("WorkstationKit version diff (read-only)")
     print(f"Generated: {payload['generated_at']}")
     if payload["has_previous_snapshot"]:
         rows = payload["changes"] or [{"change": "unchanged", "name": "inventory", "detail": "No differences from latest snapshot."}]
@@ -1187,7 +1187,14 @@ def tooling_rows(previous: dict | None, current: dict) -> list[dict]:
             return item["status"] + " (not globally installed)"
         if item.get("status") == "missing":
             return "missing"
-        if item.get("status") != "ok" or not item.get("version"):
+        # A package version may be known even when Desktop Commander's active
+        # user unit cannot be verified. Preserve that installed version without
+        # promoting the probe to active/healthy.
+        if item.get("name") == "Desktop Commander" and item.get("version"):
+            return item["version"]
+        if item.get("status") != "ok":
+            return "unknown"
+        if not item.get("version"):
             return "unknown"
         return item["version"]
 
@@ -1202,12 +1209,17 @@ def tooling_rows(previous: dict | None, current: dict) -> list[dict]:
             status = "no baseline" if before == "not observed" else "added"
         elif b is None:
             status = "removed"
-        elif "unknown" in (before, after):
-            status = "unknown"
         elif "missing" in (before, after):
             status = "missing" if before == after else "availability changed"
+        elif b and b.get("status") not in {"ok", "project-local", "devshell-only", "optional"}:
+            status = "unknown"
         elif a.get("status") in {"project-local", "devshell-only", "optional"}:
             status = "scope changed"
+        elif a and a.get("status") != "ok" and b and b.get("status") == "ok":
+            status = "verification improved"
+        elif "unknown" in (before, after):
+            # An unversioned observation never proves a version change.
+            status = "unknown"
         elif before != after:
             status = "version changed"
         elif a.get("owner") != b.get("owner") or a.get("path") != b.get("path"):
@@ -1216,7 +1228,9 @@ def tooling_rows(previous: dict | None, current: dict) -> list[dict]:
             status = "unchanged"
         rows.append({"category": item.get("category", ""), "name": item["name"],
                      "owner": item.get("owner", "unknown"), "before": before,
-                     "after": after, "status": status, "id": item.get("id", "")})
+                     "after": after, "status": status, "id": item.get("id", ""),
+                     "before_probe_state": a.get("status", "not-observed") if a else "not-observed",
+                     "after_probe_state": b.get("status", "not-observed") if b else "not-observed"})
     return rows
 
 
@@ -1237,9 +1251,12 @@ def tooling_markdown(rows: list[dict], columns: Sequence[tuple[str, str]] = TOOL
 # the last stage. Groups only order rows; every tracked tool is still listed.
 REPORT_COLUMNS = [
     ("scope", "Scope"), ("name", "Tool"), ("owner", "Owner / provenance"),
-    ("before", "Before"), ("after", "Current (after)"), ("available", "Available"),
-    ("status", "Status"),
+    ("before", "Installed before"), ("installed_state", "Installed / observed after"),
+    ("approved_state", "Approved state"), ("upstream_state", "Upstream / candidate state"),
+    ("run_state", "Run state"),
 ]
+PIN_OWNED_REPORT_NAMES = {"ruff", "ty", "uv", "Neon", "Vercel", "Cloudflare CLI", "cf",
+                          "cloudflared", "Desktop Commander"}
 FOCUS_GROUPS = [
     ("WSL and Windows platform", {"WSL", "WSL CLI", "Windows", "Ubuntu/Linux", "WinGet", "WinGet CLI",
                                   "PowerShell", "Windows Terminal"}),
@@ -1260,6 +1277,9 @@ EVENT_LABELS = {
     "UPDATED": "updated", "HELD": "held (intentional)", "PHASED": "deferred (phased rollout, benign)",
     "SKIPPED": "skipped (not applied)", "WARN": "warning", "FAIL": "FAILED",
     "RESTART_REQUIRED": "restart required",
+    "RESTART_NOT_REQUIRED": "restart not required (verified)",
+    "RESTART_UNKNOWN": "restart unknown (actionable evidence gap)",
+    "RESTART_NOT_PROBED": "restart not probed (expected)",
 }
 
 
@@ -1315,6 +1335,13 @@ def _decorate_report_rows(rows: list[dict], winget: dict) -> list[dict]:
         if result:
             row["available"] = result.get("version_target") or "unknown"
             row["status"] = f"{row['status']}; WinGet {_winget_result_text(result)}"
+            verified_after = result.get("version_after", "")
+            if result.get("status") == "OK" and verified_after and row["after"] in {"missing", "unknown", "not observed"}:
+                row["after"] = verified_after
+                base_state = ("version changed" if row["before"] not in
+                              {"missing", "unknown", "not observed", "not tracked"}
+                              else "availability changed")
+                row["status"] = base_state + "; package-specific WinGet verification reconciled broad inventory miss"
         elif listed and any(entry.get("available_version") for entry in listed):
             row["available"] = next(e["available_version"] for e in listed if e.get("available_version"))
             row["status"] = f"{row['status']}; update available, not applied"
@@ -1332,6 +1359,11 @@ def _decorate_report_rows(rows: list[dict], winget: dict) -> list[dict]:
             row["status"] = "project-local only (no global install by policy)"
         if row["status"] in {"project-local", "devshell-only", "optional"}:
             row["available"] = "not observed (" + row["status"] + ")"
+        row["installed_state"] = row["after"]
+        row["approved_state"] = ("PIN_OWNED (see exact pin table)"
+                                 if row["name"] in PIN_OWNED_REPORT_NAMES else "NOT_TRACKED")
+        row["upstream_state"] = row["available"] if row["available"] != "not observed" else "NOT_PROBED"
+        row["run_state"] = row["status"]
         out.append(row)
     return out
 
@@ -1458,6 +1490,22 @@ def tooling_report_markdown(
         lines.append("- Maintenance events (deduplicated): " + (", ".join(parts) or "no updates, holds, deferrals or failures"))
     else:
         lines.append("- Maintenance events: not observed (report rendered without the run's event log)")
+    lines.append("")
+    restart_events = [
+        event for event in events
+        if event.get("phase") == "Restart assessment"
+        or event.get("item", "").endswith("restart assessment")
+    ]
+    lines.append("## Restart assessment (read-only; no restart performed)")
+    lines.append("")
+    if restart_events:
+        lines.append(tooling_markdown(
+            restart_events,
+            [("item", "Component"), ("state", "Evidence state"), ("after", "Assessment"),
+             ("message", "Basis / next step")],
+        ))
+    else:
+        lines.append("No restart evidence was captured; assessment is RESTART_UNKNOWN, not success.")
     lines.append("")
     notable = [event for event in events if event.get("state") in EVENT_LABELS]
     if notable:

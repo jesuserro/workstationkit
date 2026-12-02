@@ -136,16 +136,13 @@ def test_one_writer_per_proposal_and_read_only_ci():
         assert proposal["with"]["add-paths"] == path
         assert proposal["with"]["branch"] == branch
         assert proposal["with"]["delete-branch"] is True
-        dispatch = next(s for s in steps if "gh workflow run" in s.get("run", ""))
-        assert dispatch["run"] == 'gh workflow run test.yml --ref "$PR_BRANCH"'
-        assert (
-            dispatch["env"]["PR_BRANCH"]
-            == "${{ steps.cpr.outputs.pull-request-branch }}"
-        )
-        assert "pull-request-number != ''" in dispatch["if"]
-        assert "pull-request-operation == 'created'" in dispatch["if"]
-        assert "pull-request-operation == 'updated'" in dispatch["if"]
-        assert steps.index(dispatch) > steps.index(proposal)
+        token = next(s for s in steps if s.get("id") == "app-token")
+        assert token["uses"] == "actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1"
+        assert proposal["with"]["token"] == "${{ steps.app-token.outputs.token }}"
+        assert "steps.app-identity.outputs.bot-id" in proposal["with"]["committer"]
+        assert proposal["with"]["author"] == proposal["with"]["committer"]
+        assert "WSK-Updater-Run" in proposal["with"]["commit-message"]
+        assert not any("gh workflow run" in s.get("run", "") for s in steps)
         runs = "\n".join(s.get("run", "") for s in steps)
         assert "make nix-check" in runs
         assert "gh pr merge" not in runs
@@ -200,8 +197,29 @@ def test_requested_closure_gate_fails_closed(tmp_path, broken):
         assert "incomplete requested closure" in run.stderr
 
 
-def test_bot_only_pin_changes_use_dispatched_ci():
+def test_bot_only_pin_changes_use_ordinary_read_only_pr_ci():
     workflow = yaml.safe_load((WORKFLOWS / "test.yml").read_text())
     trigger = workflow.get("on", workflow.get(True))
     assert trigger["pull_request"] is None
     assert "workflow_dispatch" in trigger
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("update-flake-lock.yml", {"contents", "pull-requests", "issues"}),
+        ("update-astral-pins.yml", {"contents", "pull-requests", "issues"}),
+        ("astral-automerge.yml", {"contents", "pull-requests"}),
+    ],
+)
+def test_maintenance_app_tokens_are_scoped_to_least_privilege(name, expected):
+    workflow = yaml.safe_load((ROOT / ".github/workflows" / name).read_text())
+    steps = [s for job in workflow["jobs"].values() for s in job["steps"]]
+    mints = [s for s in steps if "create-github-app-token" in s.get("uses", "")]
+    assert len(mints) == 1
+    scoped = {
+        key.removeprefix("permission-"): value
+        for key, value in mints[0]["with"].items()
+        if key.startswith("permission-")
+    }
+    assert scoped == {permission: "write" for permission in expected}

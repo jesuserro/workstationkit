@@ -344,6 +344,8 @@ def test_docker_updated_pandoc_1603_preserved(
             "Get-Slice",
             "Get-WinGetTableRowsFromText",
             "Get-WinGetInstalledVersionFromText",
+            "Get-WinGetInstalledEvidenceFromText",
+            "Get-WinGetVerifiedVersionDecision",
             "Get-WinGetKnownMessage",
             "Test-WinGetUpdateTechnologyMismatch",
             "Get-PandocMsiEvidence",
@@ -417,13 +419,18 @@ if (MSI_ADMIN -and (Get-Content $rows[1].log_path -Raw) -notmatch 'event=11730 r
 $script:events = @()
 function Add-MaintenanceEvent {
   param($Phase, $State, $Item, $Before, $After, $Message, $LogPath)
-  $script:events += [pscustomobject]@{State=$State; Item=$Item; Before=$Before; After=$After}
+  $script:events += [pscustomobject]@{Phase=$Phase; State=$State; Item=$Item; Before=$Before; After=$After}
 }
 Import-WinGetEvidence $PSScriptRoot $PSScriptRoot
+$winget = @($script:events | Where-Object { $_.Phase -eq "WinGet" })
+$restart = @($script:events | Where-Object { $_.Phase -eq "Restart assessment" })
+if ($winget.Count -ne 2) { throw "unexpected WinGet event count" }
 if (VERIFICATION_EXIT -eq 0) {
-  if ($script:events[0].State -ne "UPDATED" -or $script:events[0].After -ne "4.96.0") { throw "report false WARN" }
-} elseif ($script:events[0].State -ne "WARN") { throw "report lost failed verification" }
-if ($script:events[1].State -ne "FAIL") { throw "report lost Pandoc failure" }
+  if ($winget[0].State -ne "UPDATED" -or $winget[0].After -ne "4.96.0") { throw "report false WARN" }
+} elseif ($winget[0].State -ne "WARN") { throw "report lost failed verification" }
+if ($winget[1].State -ne "FAIL") { throw "report lost Pandoc failure" }
+# Package rows never claim a running-app restart verdict without evidence.
+if ($restart.Count -ne 2 -or @($restart | Where-Object { $_.State -ne "RESTART_NOT_PROBED" }).Count -ne 0) { throw "restart assessment overclaimed" }
 """
     )
     result = powershell(

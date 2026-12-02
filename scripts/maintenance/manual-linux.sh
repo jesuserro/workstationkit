@@ -82,7 +82,7 @@ case "$MODE" in
 	# PIN-FROZEN: report the exact pin only. Do not ls-remote, refresh, or promote.
 	# Actual pin/checkout problems remain WARN; freeze is not a hidden failure.
 	[[ -d "$DOTFILES_SOURCE/.git" ]] || {
-		emit_event WARN "FirstMate pin" "unknown/not verified" "unknown/not verified" "Dotfiles source checkout unavailable; inspection only"
+		emit_event WARN "FirstMate pin" "unknown/not verified" "unknown/not verified" "WorkstationKit source checkout unavailable; inspection only"
 		exit 0
 	}
 	pin="$(sed -n 's/^SHA=//p' "$DOTFILES_SOURCE/config/firstmate-pin" 2>/dev/null | head -n1)"

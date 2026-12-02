@@ -1,4 +1,4 @@
-# Dotfiles manually invoked Windows+WSL workstation maintenance.
+# WorkstationKit manually invoked Windows+WSL workstation maintenance.
 # No scheduled task registration, cron, background timer or privileged service.
 [CmdletBinding()]
 param(
@@ -132,7 +132,7 @@ function Add-MaintenanceEvent {
   $detail = @($stateName, $event.Item, $transition, $event.Message) | Where-Object { $_ }
   $displayState = switch ($stateName) {
     { $_ -in @("UPDATED", "UNCHANGED", "VALIDATED", "ACTIVATED", "CHECKED", "FROZEN", "PHASED") } { "PASS"; break }
-    { $_ -in @("WARN", "HELD", "CANDIDATE", "RESTART_REQUIRED") } { "WARN"; break }
+    { $_ -in @("WARN", "HELD", "CANDIDATE", "RESTART_REQUIRED", "RESTART_UNKNOWN") } { "WARN"; break }
     "FAIL" { "FAIL"; break }
     "SKIPPED" { "SKIPPED"; break }
     default { "PASS" }
@@ -288,7 +288,7 @@ function Invoke-Stage {
     "SKIPPED"
   } elseif (($code -ne 0) -or ($phaseEvents.State -contains "FAIL")) {
     "FAIL"
-  } elseif (@($phaseEvents | Where-Object { $_.State -in @("WARN", "HELD", "CANDIDATE", "RESTART_REQUIRED") }).Count -gt 0) {
+  } elseif (@($phaseEvents | Where-Object { $_.State -in @("WARN", "HELD", "CANDIDATE", "RESTART_REQUIRED", "RESTART_UNKNOWN") }).Count -gt 0) {
     "WARN"
   } elseif (($phaseEvents.Count -gt 0) -and (@($phaseEvents | Where-Object { $_.State -ne "SKIPPED" }).Count -eq 0)) {
     "SKIPPED"
@@ -309,7 +309,7 @@ function Update-StageResultFromEvidence {
   $phaseEvents = @($script:Events | Where-Object { $_.Phase -eq $Stage.Name })
   if ($phaseEvents.State -contains "FAIL") {
     $Stage.Result = "FAIL"
-  } elseif (($Stage.Result -eq "PASS") -and (@($phaseEvents | Where-Object { $_.State -in @("WARN", "HELD", "CANDIDATE", "RESTART_REQUIRED") }).Count -gt 0)) {
+  } elseif (($Stage.Result -eq "PASS") -and (@($phaseEvents | Where-Object { $_.State -in @("WARN", "HELD", "CANDIDATE", "RESTART_REQUIRED", "RESTART_UNKNOWN") }).Count -gt 0)) {
     $Stage.Result = "WARN"
   }
   Write-StateLine $Stage.Result ("{0} | elapsed={1}s | exit={2} | log={3}" -f $Stage.Name, $Stage.ElapsedSeconds, $Stage.ExitCode, (Get-SafeLogPath $Stage.LogPath $RunDirectory))
@@ -367,6 +367,15 @@ function Import-WinGetEvidence {
       $targetText = if ($target) { "target=$target; " } else { "" }
       Add-MaintenanceEvent "WinGet" $stateName $item $before $verifiedAfter ("{0}exit={1}; {2}{3}; log={4}" -f $targetText, $row.exit_code, $verificationNote, (Get-CleanText $row.message), $safeLog) $row.log_path
     }
+    $restartState = if ((Get-CleanText $row.message) -match '(?i)application restart pending/required') {
+      "RESTART_REQUIRED"
+    } else { "RESTART_NOT_PROBED" }
+    $restartNote = if ($restartState -eq "RESTART_REQUIRED") {
+      "installer explicitly requested an application restart; maintenance never restarts applications"
+    } else {
+      "package registration was observed, but the running application/process version was not; no restart claim"
+    }
+    Add-MaintenanceEvent "Restart assessment" $restartState $item "" $restartState $restartNote $row.log_path
   }
   if (Test-Path $inventoryFile) {
     foreach ($row in @(Import-Csv -LiteralPath $inventoryFile -Delimiter "`t")) {
@@ -384,6 +393,33 @@ function Import-WinGetEvidence {
   }
 }
 
+function Get-WindowsRestartAssessment {
+  # Read-only pending-reboot evidence. Absence is asserted only when every
+  # bounded registry query was accessible; any inaccessible source is UNKNOWN.
+  $markers = @(
+    @{ Path='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending'; Property='' },
+    @{ Path='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'; Property='' },
+    @{ Path='HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager'; Property='PendingFileRenameOperations' }
+  )
+  $pending = New-Object System.Collections.ArrayList
+  try {
+    foreach ($marker in $markers) {
+      if ($marker.Property) {
+        $value = Get-ItemProperty -LiteralPath $marker.Path -ErrorAction Stop
+        if ($null -ne $value.($marker.Property)) { [void]$pending.Add($marker.Property) }
+      } elseif (Test-Path -LiteralPath $marker.Path -ErrorAction Stop) {
+        [void]$pending.Add((Split-Path $marker.Path -Leaf))
+      }
+    }
+  } catch {
+    return [pscustomobject]@{ State='RESTART_UNKNOWN'; Message='Windows restart evidence inaccessible; no restart attempted' }
+  }
+  if ($pending.Count -gt 0) {
+    return [pscustomobject]@{ State='RESTART_REQUIRED'; Message=("Windows pending-restart markers observed: " + ($pending -join ', ') + '; no restart attempted') }
+  }
+  return [pscustomobject]@{ State='RESTART_NOT_REQUIRED'; Message='all bounded Windows pending-restart markers accessible and absent' }
+}
+
 function Format-StageReportLine {
   param([object]$Stage, [string]$RunDirectory)
   $base = ("- {0}: {1} ({2}s, exit={3}, log={4})" -f $Stage.Name, $Stage.Result, $Stage.ElapsedSeconds, $Stage.ExitCode, (Get-SafeLogPath $Stage.LogPath $RunDirectory))
@@ -398,11 +434,13 @@ function Test-MaintenanceReportCurrentFormat {
   if ([string]::IsNullOrWhiteSpace($Text)) { return $false }
   # Normalize CRLF so (?m)$ anchors do not fail on Windows line endings.
   $normalized = $Text -replace "`r`n", "`n" -replace "`r", "`n"
-  return (
-    ($normalized -match '(?m)^--- BEGIN DOTFILES MAINTENANCE REPORT ---$') -and
-    ($normalized -match '(?m)^--- END DOTFILES MAINTENANCE REPORT ---$') -and
-    ($normalized -match '(?m)^Summary:')
-  )
+  # Accept legacy report markers so existing state remains readable; newly
+  # generated reports use the WorkstationKit product name.
+  $markers = (($normalized -match '(?m)^--- BEGIN WORKSTATIONKIT MAINTENANCE REPORT ---$') -and
+              ($normalized -match '(?m)^--- END WORKSTATIONKIT MAINTENANCE REPORT ---$')) -or
+             (($normalized -match '(?m)^--- BEGIN DOTFILES MAINTENANCE REPORT ---$') -and
+              ($normalized -match '(?m)^--- END DOTFILES MAINTENANCE REPORT ---$'))
+  return $markers -and ($normalized -match '(?m)^Summary:')
 }
 
 function Get-MaintenanceReportDisposition {
@@ -466,8 +504,8 @@ function Write-MaintenanceReport {
   $revision = if ($revisionEvent.Count -gt 0) { $revisionEvent[0].After } else { "unknown/not verified" }
   $hostName = if ($env:COMPUTERNAME) { Get-CleanText $env:COMPUTERNAME } else { "unknown-host" }
   $lines = New-Object 'System.Collections.Generic.List[string]'
-  [void]$lines.Add("--- BEGIN DOTFILES MAINTENANCE REPORT ---")
-  [void]$lines.Add(("DOTFILES MAINTENANCE | {0} | host={1} | profile=home-wsl | approved_git={2}" -f $Started.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ"), $hostName, $revision))
+  [void]$lines.Add("--- BEGIN WORKSTATIONKIT MAINTENANCE REPORT ---")
+  [void]$lines.Add(("WORKSTATIONKIT MAINTENANCE | {0} | host={1} | profile=home-wsl | approved_git={2}" -f $Started.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ"), $hostName, $revision))
   [void]$lines.Add(("Elapsed: {0}s" -f [int]($Finished - $Started).TotalSeconds))
   [void]$lines.Add("Phases:")
   foreach ($stage in $script:Stages) {
@@ -482,7 +520,7 @@ function Write-MaintenanceReport {
   [void]$lines.Add(("Deferred, benign ({0}):" -f $deferred.Count))
   if ($deferred.Count -eq 0) { [void]$lines.Add("- none") }
   foreach ($event in $deferred) { [void]$lines.Add(("- {0} / {1}: {2} | {3}" -f $event.Phase, $event.Item, $event.After, $event.Message)) }
-  $notices = @($script:Events | Where-Object { $_.State -in @("WARN", "HELD", "CANDIDATE", "RESTART_REQUIRED", "SKIPPED", "FAIL") })
+  $notices = @($script:Events | Where-Object { $_.State -in @("WARN", "HELD", "CANDIDATE", "RESTART_REQUIRED", "RESTART_UNKNOWN", "SKIPPED", "FAIL") })
   [void]$lines.Add(("Warnings/errors/skips ({0}):" -f $notices.Count))
   if ($notices.Count -eq 0) { [void]$lines.Add("- none") }
   foreach ($event in $notices) {
@@ -500,7 +538,7 @@ function Write-MaintenanceReport {
     [void]$lines.Add("Tooling: report not generated this run; see the Tooling report stage log")
   }
   [void]$lines.Add("Logs: <run>/ (local detailed logs; report sanitized for sharing)")
-  [void]$lines.Add("--- END DOTFILES MAINTENANCE REPORT ---")
+  [void]$lines.Add("--- END WORKSTATIONKIT MAINTENANCE REPORT ---")
   $cleanLines = @($lines | ForEach-Object { Get-CleanText $_ })
   $reportPath = Join-Path $RunDirectory "maintenance-report.txt"
   [System.IO.File]::WriteAllLines($reportPath, $cleanLines, $script:Utf8NoBom)
@@ -587,7 +625,7 @@ try {
   New-Item -ItemType Directory -Force -Path $runDir | Out-Null
   $eventsFile = Join-Path $runDir "maintenance-events.tsv"
   $outcomes = [ordered]@{ started=$started.ToString("o"); tooling_before="NOT_RUN"; apt="NOT_RUN"; nix="NOT_RUN"; winget="NOT_RUN"; wsl="NOT_RUN"; firstmate="NOT_RUN"; tooling="NOT_RUN"; run_dir=$runDir }
-  Write-MaintenanceLine ("DOTFILES MAINTENANCE - {0} | manual only" -f $started.ToString("yyyy-MM-dd HH:mm:ss zzz"))
+  Write-MaintenanceLine ("WORKSTATIONKIT MAINTENANCE - {0} | manual only" -f $started.ToString("yyyy-MM-dd HH:mm:ss zzz"))
   if ($Simulate) { Write-MaintenanceLine "SIMULATION: $Scenario (no host maintenance commands)" }
 
   if ($Simulate) {
@@ -647,6 +685,8 @@ try {
     }
     $wslStage = Invoke-Stage 5 7 "WSL" (Join-Path $PSHOME "powershell.exe") @("-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", $wslUpdater, "-Run") $runDir
     $outcomes.wsl = $wslStage.Result
+    $windowsRestart = Get-WindowsRestartAssessment
+    Add-MaintenanceEvent "Restart assessment" $windowsRestart.State "Windows" "" $windowsRestart.State $windowsRestart.Message ""
     $firstmate = Invoke-Stage 6 7 "FirstMate" $wsl @("-d", "Ubuntu", "-u", "jesus", "--exec", "/bin/bash", "-c", $wslRootResolver, $nixScript, "--firstmate") $runDir
     $outcomes.firstmate = $firstmate.Result
     # Post-maintenance observation + single report from this run's evidence.

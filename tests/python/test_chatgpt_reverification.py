@@ -164,10 +164,20 @@ function Get-CleanText { param($Value) return [string]$Value }
 function Get-SafeLogPath { param($Path, $RunDirectory) return 'local.log' }
 function Add-MaintenanceEvent {
   param($Phase, $State, $Item, $Before, $After, $Message, $Log)
+  if ($Phase -eq 'Restart assessment') {
+    # The running app was not probed; never a verified restart verdict.
+    if ($State -ne 'RESTART_NOT_PROBED') { throw 'restart overclaimed' }
+    $script:restartEvents++
+    return
+  }
+  $script:wingetEvents++
   if ($State -ne 'WARN' -or $Message -notmatch 'PENDING_VERIFICATION' -or
       $After -ne 'unknown/not verified' -or $Message -notmatch 'maintenance-reverify-chatgpt') { throw 'pending contract broken' }
 }
+$script:restartEvents = 0
+$script:wingetEvents = 0
 Import-WinGetEvidence $PSScriptRoot $PSScriptRoot
+if ($script:wingetEvents -lt 1 -or $script:restartEvents -ne $script:wingetEvents) { throw 'event pairing broken' }
 '''
     result = powershell(script, tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr

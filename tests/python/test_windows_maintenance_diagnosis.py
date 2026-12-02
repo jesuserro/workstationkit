@@ -9,16 +9,13 @@ import subprocess
 from pathlib import Path
 
 import pytest
-
 from test_workstation_docker import powershell, ps_functions
 
 ROOT = Path(__file__).resolve().parents[2]
 UPDATER = ROOT / "scripts/update/update-windows.ps1"
 KNOWN_PS_HOLD_IDENTITY = hashlib.sha256(
-    (
-        r"Microsoft.PowerShell|msi|C:\Program Files\PowerShell\7\pwsh.exe|"
-        r"uninstalls=2|msix-absent|before=7.6.10|target=7.7.0"
-    ).encode("utf-8")
+    br"Microsoft.PowerShell|msi|C:\Program Files\PowerShell\7\pwsh.exe|"
+    br"uninstalls=2|msix-absent|before=7.6.10|target=7.7.0"
 ).hexdigest()
 HOLD_HELPERS = [
     "ConvertTo-NormalizedVersionParts",
@@ -193,6 +190,8 @@ def test_verification_mismatch_restart_pending_warn(tmp_path, upgrade_log, expec
             "Get-Slice",
             "Get-WinGetTableRowsFromText",
             "Get-WinGetInstalledVersionFromText",
+            "Get-WinGetInstalledEvidenceFromText",
+            "Get-WinGetVerifiedVersionDecision",
             "Get-WinGetKnownMessage",
             "Test-WinGetUpdateTechnologyMismatch",
             "Get-SafeLogToken",
@@ -246,6 +245,67 @@ $row.message
     else:
         assert "application restart pending/required" not in message
         assert "installed version 1.25.2733 differs from target 1.25.3131" in message
+
+
+@pytest.mark.parametrize(
+    ("package_id", "before", "target", "after", "matches", "confirmed", "state"),
+    [
+        ("JanDeDobbeleer.OhMyPosh", "33.4.1.0", "33.4.2", "33.4.2.0", 1, True, "EQUIVALENT"),
+        ("Logitech.OptionsPlus", "2.9.1013853", "3.0.1024647", "3.0.1033034", 1, True, "SUPERSEDED"),
+        ("Example.App", "2.0.0", "1.9.0", "1.9.0", 1, False, "UNKNOWN"),
+        ("Example.App", "1.0.0", "1.1.0-beta.1", "1.1.0", 1, False, "UNKNOWN"),
+        ("Example.App", "1.0.0", "1.1.0", "unknown", 1, False, "UNKNOWN"),
+        ("Example.App", "1.0.0", "1.1.0", "1.1.0", 2, False, "UNKNOWN"),
+        # -IncludeUnknown: an exact literal match never needs the pre-install version.
+        ("Example.App", "Unknown", "1.1.0", "1.1.0", 1, True, "EXACT"),
+        ("Example.App", "< 2.0", "2.1.0", "2.1.0", 1, True, "EXACT"),
+        ("Example.App", "Unknown", "1.1.0", "1.2.0", 1, False, "UNKNOWN"),
+        ("Example.App", "1.0.0", "1.1.0", "", 1, False, "UNKNOWN"),
+        # Int32-overflowing components must fail closed, never throw.
+        ("Example.App", "1.0.0", "1.0.0.20241201999", "1.0.0.20241201999", 1, True, "EXACT"),
+        ("Example.App", "1.0.0", "1.0.0.20241201999", "1.0.0.20241202999", 1, False, "UNKNOWN"),
+    ],
+)
+def test_package_aware_winget_version_decision_fails_closed(
+    tmp_path, package_id, before, target, after, matches, confirmed, state
+):
+    script = ps_functions(UPDATER, ["Get-WinGetVerifiedVersionDecision"])
+    script += rf"""
+$decision = Get-WinGetVerifiedVersionDecision '{package_id}' '{before}' '{target}' '{after}' {matches}
+$decision | ConvertTo-Json -Compress
+"""
+    result = powershell(script, tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    decision = json.loads(result.stdout)
+    assert decision["Confirmed"] is confirmed
+    assert decision["State"] == state
+
+
+def test_exact_winget_identity_rejects_repeated_scope_rows(tmp_path):
+    script = ps_functions(
+        UPDATER,
+        [
+            "Get-ColumnIndex",
+            "Get-Slice",
+            "Get-WinGetTableRowsFromText",
+            "Get-WinGetInstalledEvidenceFromText",
+        ],
+    )
+    script += r'''
+$text = @'
+Name        Id          Version Source
+--------------------------------------
+Example A   Example.App 1.1.0   winget
+Example A   Example.App 1.1.0   winget
+'@
+Get-WinGetInstalledEvidenceFromText $text 'Example.App' | ConvertTo-Json -Compress
+'''
+    result = powershell(script, tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    evidence = json.loads(result.stdout)
+    assert evidence["MatchCount"] == 2
+    assert evidence["Version"] == ""
+    assert evidence["Scope"] == "unknown-or-ambiguous"
 
 
 @pytest.mark.parametrize("source", ["", "winget"])
@@ -307,7 +367,7 @@ Write-Output ("apply={{0}};reason={{1}};identity={{2}}" -f $decision.Apply, $dec
     assert result.returncode == 0, result.stdout + result.stderr
     line = result.stdout.strip().splitlines()[-1]
     assert f"reason={reason}" in line
-    assert line.startswith(f"apply={apply};") or line.startswith(f"apply={str(apply)};")
+    assert line.startswith(f"apply={apply};")
     if apply and before == "7.6.10" and target == "7.7.0":
         assert line.endswith(KNOWN_PS_HOLD_IDENTITY)
     elif apply:
@@ -425,3 +485,32 @@ $retry = @(Get-WinGetRetryPlanFromTsv $WinGetResultFile)
     assert payload["FailStatus"] == "FAIL"
     assert payload["RetryId"] == "JohnMacFarlane.Pandoc"
     assert payload["Target"] == "7.7.0"
+
+
+@pytest.mark.parametrize(
+    ("state", "display"),
+    [
+        ("RESTART_REQUIRED", "WARN"),
+        ("RESTART_UNKNOWN", "WARN"),
+        ("RESTART_NOT_REQUIRED", "PASS"),
+        ("RESTART_NOT_PROBED", "PASS"),
+    ],
+)
+def test_restart_unknown_is_actionable_never_pass(tmp_path, state, display):
+    manual = ROOT / "scripts/maintenance/manual-windows.ps1"
+    script = ps_functions(manual, ["Get-CleanText", "Add-MaintenanceEvent"])
+    script += rf"""
+$script:Events = New-Object System.Collections.ArrayList
+$script:lines = @()
+function Write-StateLine {{ param($State, $Message) $script:lines += $State }}
+Add-MaintenanceEvent 'WSL' '{state}' 'WSL restart assessment' '' '{state}' 'synthetic'
+$script:lines -join ','
+"""
+    result = powershell(script, tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.strip() == display
+    text = manual.read_text(encoding="utf-8")
+    # Stage escalation and report notices use the same actionable set.
+    warn_set = '@("WARN", "HELD", "CANDIDATE", "RESTART_REQUIRED", "RESTART_UNKNOWN")'
+    assert text.count(warn_set) == 3
+    assert '"RESTART_UNKNOWN", "SKIPPED", "FAIL")' in text

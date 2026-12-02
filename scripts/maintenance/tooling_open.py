@@ -98,9 +98,10 @@ def _row_status(header: list[str] | None, row: list[str]) -> tuple[int, str] | N
     Failures and holds override the comparison prefix in composite WinGet status.
     Absent/malformed Status columns remain ordinary escaped table data.
     """
-    if header is None or "Status" not in header:
+    status_header = "Run state" if header and "Run state" in header else "Status"
+    if header is None or status_header not in header:
         return None
-    index = header.index("Status")
+    index = header.index(status_header)
     if index >= len(row):
         return index, "unknown"
     value = html.unescape(row[index]).strip().lower()
@@ -115,7 +116,8 @@ def _row_status(header: list[str] | None, row: list[str]) -> tuple[int, str] | N
     if base == "missing":
         return index, "missing"
     if base == "availability changed":
-        after_index = next((i for i, h in enumerate(header) if h in {"Current (after)", "After"}), None)
+        after_index = next((i for i, h in enumerate(header) if h in
+                            {"Current (after)", "After", "Installed / observed after"}), None)
         if after_index is not None and after_index < len(row) and row[after_index] == "missing":
             return index, "missing"
         return index, "unknown"
@@ -124,6 +126,8 @@ def _row_status(header: list[str] | None, row: list[str]) -> tuple[int, str] | N
         return index, "updated"
     if base in {"updated", "unchanged", "project-local"}:
         return index, base
+    if base == "verification improved":
+        return index, "pass"
     if base == "pass":
         return index, "pass"
     if base in {"devshell-only", "optional"}:

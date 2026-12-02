@@ -140,6 +140,20 @@ def test_manual_maintenance_live_evidence_and_report_contracts() -> None:
     wsl = (MAINTENANCE / "manual-wsl.ps1").read_text(encoding="utf-8")
     assert "& $wsl --update" in wsl
     assert "& $wsl --shutdown" not in wsl
+    assert "RESTART_NOT_REQUIRED" in wsl and "RESTART_UNKNOWN" in wsl
+    assert "Get-WindowsRestartAssessment" in windows
+    assert "RESTART_NOT_PROBED" in windows
+
+
+def test_restart_assessment_never_restarts_and_unknown_is_fail_closed() -> None:
+    windows = (MAINTENANCE / "manual-windows.ps1").read_text(encoding="utf-8")
+    wsl = (MAINTENANCE / "manual-wsl.ps1").read_text(encoding="utf-8")
+    combined = windows + wsl
+    for forbidden in ("Restart-Computer", "Stop-Computer", "& $wsl --shutdown"):
+        assert forbidden not in combined
+    assert "Windows restart evidence inaccessible" in windows
+    assert "update output did not prove restart required or not required" in wsl
+    assert "running application/process version was not" in windows
 
 
 def test_manual_firstmate_stage_emits_frozen_without_network(tmp_path: Path) -> None:

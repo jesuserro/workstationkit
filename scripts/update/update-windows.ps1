@@ -569,6 +569,79 @@ function Get-WinGetInstalledVersionFromText {
   return ""
 }
 
+function Get-WinGetInstalledEvidenceFromText {
+  param([string]$Text, [string]$PackageId)
+  # Verification is package-ID exact and registration-aware. A repeated ID may
+  # represent user/machine, architecture or channel registrations; never pick
+  # one row or infer a scope from display text.
+  $matches = @(Get-WinGetTableRowsFromText $Text | Where-Object { $_.PackageId -ceq $PackageId })
+  return [pscustomobject]@{
+    PackageId = $PackageId
+    MatchCount = $matches.Count
+    Version = if ($matches.Count -eq 1) { [string]$matches[0].CurrentVersion } else { "" }
+    Scope = if ($matches.Count -eq 1) { "single-registration" } else { "unknown-or-ambiguous" }
+  }
+}
+
+function Get-WinGetVerifiedVersionDecision {
+  param(
+    [string]$PackageId,
+    [string]$VersionBefore,
+    [string]$VersionTarget,
+    [string]$VersionAfter,
+    [int]$MatchCount = 1
+  )
+  $decision = [ordered]@{ Confirmed = $false; State = "UNKNOWN"; Message = "version evidence unavailable" }
+  if ([string]::IsNullOrWhiteSpace($PackageId) -or $MatchCount -ne 1) {
+    $decision.Message = "package identity/scope ambiguous (exact id registrations=$MatchCount)"
+    return [pscustomobject]$decision
+  }
+  if ([string]::IsNullOrWhiteSpace($VersionAfter) -or [string]::IsNullOrWhiteSpace($VersionTarget)) {
+    return [pscustomobject]$decision
+  }
+  # TryParse, never a cast: a component above Int32 must fail closed, not throw
+  # out of the package loop.
+  $strict = '^\d+(?:\.\d+){1,3}$'
+  $parse = {
+    param([string]$Text)
+    $parsed = $null
+    if (($Text -match $strict) -and [version]::TryParse($Text, [ref]$parsed)) { return $parsed }
+    return $null
+  }
+  $before = & $parse $VersionBefore
+  $target = & $parse $VersionTarget
+  $after = & $parse $VersionAfter
+  if ($null -ne $before -and $null -ne $target -and $target -lt $before) {
+    $decision.Message = "target is a downgrade from the verified pre-install version"
+    return [pscustomobject]$decision
+  }
+  # Exact literal equality with the offered target needs no numeric
+  # interpretation, so an unknown pre-install version (-IncludeUnknown) or a
+  # non-numeric target still verifies exactly as before the package-aware rules.
+  if ($VersionAfter -ceq $VersionTarget) {
+    return [pscustomobject]@{ Confirmed = $true; State = "EXACT"; Message = "exact target version verified" }
+  }
+  if ($null -eq $before -or $null -eq $target -or $null -eq $after) {
+    $decision.Message = "unknown or prerelease version; strict numeric comparison refused"
+    return [pscustomobject]$decision
+  }
+  # Oh My Posh's package registration uses a four-component Windows version
+  # while the WinGet manifest uses three components. Permit only the observed
+  # trailing-zero representation for this exact package identity.
+  if ($PackageId -ceq "JanDeDobbeleer.OhMyPosh" -and
+      $VersionAfter -ceq ($VersionTarget + ".0")) {
+    return [pscustomobject]@{ Confirmed = $true; State = "EQUIVALENT"; Message = "target verified with package-specific trailing-zero normalization" }
+  }
+  # A newer stable numeric registration can supersede the offered target while
+  # WinGet is running. It is confirmed only when both target and observation
+  # advance from the exact pre-install version; downgrades remain UNKNOWN.
+  if ($after -gt $target -and $target -gt $before) {
+    return [pscustomobject]@{ Confirmed = $true; State = "SUPERSEDED"; Message = "newer stable package version verified after install" }
+  }
+  $decision.Message = "observed version does not safely satisfy the target"
+  return [pscustomobject]$decision
+}
+
 function Get-WinGetRetryPlanFromTsv {
   param([string]$Path)
   if (-not (Test-Path $Path)) {
@@ -1205,27 +1278,34 @@ function Invoke-WinGetPackageUpgrades {
     } else {
       $verify = Invoke-NativeCaptured ("windows-winget-verify-{0:D3}-{1}.log" -f ($i + 1), (Get-SafeLogToken $package.PackageId)) "winget" @("list", "--id", $package.PackageId, "--exact", "--disable-interactivity") "utf8"
       Write-Verbose "Verification log: $($verify.LogPath)"
-      if ($verify.ExitCode -eq 0) {
-        $versionAfter = Get-WinGetInstalledVersionFromText $verify.Content $package.PackageId
+      $verification = if ($verify.ExitCode -eq 0) {
+        Get-WinGetInstalledEvidenceFromText $verify.Content $package.PackageId
+      } else {
+        [pscustomobject]@{ PackageId=$package.PackageId; MatchCount=0; Version=""; Scope="unknown-or-ambiguous" }
       }
+      $versionAfter = $verification.Version
       if ([string]::IsNullOrWhiteSpace($versionAfter)) {
         $resultLog = $verify.LogPath
         $status = "WARN"
         $warned++
         $message = "verification_status=WARN; verification_state=PENDING_VERIFICATION; could not parse final installed version; expected $($package.AvailableVersion)"
         Write-Host ("        WARN verification ambiguous; log: {0}" -f $resultLog)
-      } elseif ($versionAfter -ne $package.AvailableVersion) {
+      } else {
+        $versionDecision = Get-WinGetVerifiedVersionDecision $package.PackageId $package.CurrentVersion $package.AvailableVersion $versionAfter $verification.MatchCount
+        if (-not $versionDecision.Confirmed) {
         $resultLog = $verify.LogPath
         $status = "WARN"
         $warned++
-        $message = "verification_status=WARN; verification_state=PENDING_VERIFICATION; installed version $versionAfter differs from target $($package.AvailableVersion)"
+        $message = "verification_status=WARN; verification_state=PENDING_VERIFICATION; installed version $versionAfter differs from target $($package.AvailableVersion); $($versionDecision.Message)"
         if ($content -match '(?i)(restart (?:the )?application|application restart (?:pending|required)|reinicie (?:la )?aplicaci[o\u00f3]n|reinici(?:ar|e).{0,40}aplicaci)') {
           $message = "verification_status=WARN; verification_state=PENDING_VERIFICATION; application restart pending/required; installer exit=0 but installed version still $versionAfter; target $($package.AvailableVersion); not verified"
         }
         Write-Host ("        WARN verification ambiguous; log: {0}" -f $resultLog)
-      } else {
-        $updated++
-        Write-Host ("        OK updated in {0}s" -f $elapsed)
+        } else {
+          $updated++
+          $message = "verification_state=CONFIRMED; verification_match=$($versionDecision.State); $($versionDecision.Message)"
+          Write-Host ("        OK updated in {0}s ({1})" -f $elapsed, $versionDecision.State)
+        }
       }
     }
     Add-WinGetDetailedResult $package.PackageId $package.PackageName $package.CurrentVersion $package.AvailableVersion $versionAfter $status $code $elapsed $resultLog $message
@@ -1622,7 +1702,7 @@ function Assert-LinesEqual {
 }
 
 if ($SelfTestNativeArguments) {
-  Write-Host "Dotfiles Windows update native argument self-test"
+  Write-Host "WorkstationKit Windows update native argument self-test"
   Write-Host "Run directory: $RunDir"
   $separator = [char]31
   $echoScript = Join-Path $RunDir "echo-native-args.ps1"
@@ -1643,7 +1723,7 @@ if ($SelfTestNativeArguments) {
 }
 
 if ($SelfTestWinGetPackageResults) {
-  Write-Host "Dotfiles Windows update WinGet package parser self-test"
+  Write-Host "WorkstationKit Windows update WinGet package parser self-test"
   Write-Host "Run directory: $RunDir"
   $repoRoot = Resolve-Path (Join-Path $PSScriptRoot "../..")
   $fixtureDir = Join-Path $repoRoot "tests/fixtures/winget"
@@ -1674,7 +1754,7 @@ if ($SelfTestWinGetPackageResults) {
 }
 
 if ($SelfTestWinGetPackageWorkflow) {
-  Write-Host "Dotfiles Windows update WinGet package workflow self-test"
+  Write-Host "WorkstationKit Windows update WinGet package workflow self-test"
   Write-Host "Run directory: $RunDir"
   $sample = @(
     "Name             Id                         Version       Available     Source"
@@ -1709,7 +1789,7 @@ if ($SelfTestWinGetPackageWorkflow) {
 }
 
 if ($SelfTestWinGetAmbiguousVerification) {
-  Write-Host "Dotfiles Windows update WinGet ambiguous verification self-test"
+  Write-Host "WorkstationKit Windows update WinGet ambiguous verification self-test"
   Write-Host "Run directory: $RunDir"
   function Invoke-WinGetLiveFiltered {
     param(
@@ -1754,7 +1834,7 @@ if ($SelfTestWinGetAmbiguousVerification) {
 }
 
 if ($SelfTestWinGetInventory) {
-  Write-Host "Dotfiles Windows update WinGet inventory self-test"
+  Write-Host "WorkstationKit Windows update WinGet inventory self-test"
   Write-Host "Run directory: $RunDir"
   $installed = @(
     "Name                         Id                         Version   Source"
@@ -1847,7 +1927,7 @@ if ($SelfTestWinGetPresentationWarnings) {
 }
 
 if ($SelfTestPowerShellMsiMsixHold) {
-  Write-Host "Dotfiles Windows update PowerShell MSI/MSIX HOLD self-test"
+  Write-Host "WorkstationKit Windows update PowerShell MSI/MSIX HOLD self-test"
   Write-Host "Run directory: $RunDir"
   $knownEvidence = New-PowerShellHostInstallEvidence `
     -MsiPwshPresent:$true `
@@ -1962,7 +2042,7 @@ if ($SelfTestPowerShellMsiMsixHold) {
 }
 
 if ($SelfTestLiveLogging) {
-  Write-Host "Dotfiles Windows update live logging self-test"
+  Write-Host "WorkstationKit Windows update live logging self-test"
   Write-Host "Run directory: $RunDir"
   $emitScript = Join-Path $RunDir "emit-live-output.ps1"
   [System.IO.File]::WriteAllText($emitScript, 'Write-Output "live-first"; Start-Sleep -Seconds 2; Write-Output "live-second"; exit 23', [System.Text.UTF8Encoding]::new($false))

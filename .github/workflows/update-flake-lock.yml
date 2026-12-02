@@ -5,9 +5,8 @@
 # builds run once in dispatched test.yml, which adds candidate runtime membership.
 # Does NOT advance nixpkgs-pi or PIN-FROZEN herdr-nix.
 # Treehouse is PIN-FROZEN; its separate updater is manual-only.
-# PRs created by default GITHUB_TOKEN require approval for pull_request runs.
-# GitHub requires approval for bot-created pull_request runs. This workflow
-# evaluates first, then explicitly dispatches full test.yml CI on the PR branch.
+# The maintenance GitHub App creates PRs so ordinary pull_request checks start
+# automatically; the flake-lock proposal remains human-review-only.
 # All PRs receive read-only checks, including external lock-only contributions.
 name: update-flake-lock
 
@@ -29,9 +28,8 @@ jobs:
     if: github.repository == 'jesuserro/workstationkit' && github.ref == 'refs/heads/main' && github.event.repository.default_branch == 'main'
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-      actions: write
-      pull-requests: write
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
@@ -61,6 +59,17 @@ jobs:
         with:
           github-token: ""
           diagnostic-endpoint: ""
+
+      - name: Require governed maintenance App credentials
+        env:
+          APP_ID: ${{ secrets.WSK_MAINTENANCE_APP_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.WSK_MAINTENANCE_APP_PRIVATE_KEY }}
+          APP_SLUG: ${{ vars.WSK_MAINTENANCE_APP_SLUG }}
+        run: |
+          if [ -z "$APP_ID" ] || [ -z "$APP_PRIVATE_KEY" ] || [ -z "$APP_SLUG" ]; then
+            echo "::error::Configure the installed maintenance GitHub App ID, private key and slug; GITHUB_TOKEN-created PR checks require manual approval."
+            exit 1
+          fi
 
       - name: Snapshot BEFORE profile evaluations
         id: versions
@@ -99,11 +108,36 @@ jobs:
           path: ${{ steps.versions.outputs.directory }}/full.md
           retention-days: 14
 
+      - name: Mint maintenance App token
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1  # v3.2.0
+        with:
+          app-id: ${{ secrets.WSK_MAINTENANCE_APP_ID }}
+          private-key: ${{ secrets.WSK_MAINTENANCE_APP_PRIVATE_KEY }}
+          # Least privilege: commit the branch, open/update the PR, apply labels.
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+
+      - name: Resolve maintenance App bot identity
+        id: app-identity
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ vars.WSK_MAINTENANCE_APP_SLUG }}
+        run: echo "bot-id=$(gh api "/users/${APP_SLUG}%5Bbot%5D" --jq .id)" >> "$GITHUB_OUTPUT"
+
       - name: Create pull request
         id: cpr
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1  # v8
         with:
-          commit-message: "chore(nix): update routine flake inputs"
+          token: ${{ steps.app-token.outputs.token }}
+          committer: ${{ vars.WSK_MAINTENANCE_APP_SLUG }}[bot] <${{ steps.app-identity.outputs.bot-id }}+${{ vars.WSK_MAINTENANCE_APP_SLUG }}[bot]@users.noreply.github.com>
+          author: ${{ vars.WSK_MAINTENANCE_APP_SLUG }}[bot] <${{ steps.app-identity.outputs.bot-id }}+${{ vars.WSK_MAINTENANCE_APP_SLUG }}[bot]@users.noreply.github.com>
+          commit-message: |
+            chore(nix): update routine flake inputs
+
+            WSK-Updater-Run: ${{ github.run_id }}
+            WSK-Updater-Event: ${{ github.event_name }}
           title: "chore(nix): update routine flake inputs"
           branch: chore/update-flake-lock
           add-paths: flake.lock
@@ -112,13 +146,6 @@ jobs:
             dependencies
             automated
           body-path: ${{ steps.versions.outputs.directory }}/body.md
-
-      - name: Dispatch full CI for lock PR (no approval gate)
-        if: ${{ steps.cpr.outputs.pull-request-number != '' && (steps.cpr.outputs.pull-request-operation == 'created' || steps.cpr.outputs.pull-request-operation == 'updated') }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_BRANCH: ${{ steps.cpr.outputs.pull-request-branch }}
-        run: gh workflow run test.yml --ref "$PR_BRANCH"
 
       - name: Clean report temporary files
         if: always() && steps.versions.outputs.directory != ''

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Read-only v51 Astral merge-policy report. No merge or enable switch exists.
+"""Fail-closed Astral exact-SHA merge-policy evidence collector.
 
 PR files and API payloads are data, never executable code. Only the reviewed
-default-branch copy of this script may be used by workflow_run.
+default-branch copy of this script may be used by workflow_run. The script does
+not merge; the workflow may merge only a MERGE_READY output with --match-head-commit.
 """
 
 from __future__ import annotations
@@ -18,13 +19,13 @@ from pathlib import Path
 REPO = "jesuserro/workstationkit"
 BRANCH = "chore/update-astral-pins"
 PIN = "nix/pkgs/astral-binaries.nix"
-BOT = {"login": "github-actions[bot]", "type": "Bot"}
+# GitHub attributes a `schedule` run to the user who last changed the cron
+# line, not to github-actions[bot] (observed: runs 46806221354, 46782653303).
+# Only the repository owner may be that identity; the event itself is not
+# user-triggerable, and run_attempt == 1 excludes reruns by anyone.
+SCHEDULE_ACTOR = {"login": REPO.split("/")[0], "type": "User"}
 SHA = re.compile(r"[0-9a-f]{40}")
 VERSION = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
-REPORT_HOLDS = [
-    "Scheduled updater provenance is not bound to the tested SHA by v50.",
-    "Report-only rollout: merge is disabled pending live trust/protection proof.",
-]
 
 
 def require(condition: bool, reason: str) -> None:
@@ -67,7 +68,7 @@ def pins(source: str) -> tuple[dict, str]:
 
 
 def validate(e: dict) -> list[str]:
-    """Pure content/CI predicate. Passing this is never merge authorization."""
+    """Pure content, provenance and exact-SHA CI predicate."""
     run, pr = e["run"], e["pr"]
     head = pr["head"]["sha"]
     require(SHA.fullmatch(head) is not None, "Invalid head SHA")
@@ -83,7 +84,8 @@ def validate(e: dict) -> list[str]:
         pr["state"] == "open" and pr["draft"] is False and pr["merged"] is False,
         "PR is not open and ready",
     )
-    require(all(pr["user"].get(k) == v for k, v in BOT.items()), "Non-bot PR")
+    expected_bot = e["expected_bot"]
+    require(all(pr["user"].get(k) == v for k, v in expected_bot.items()), "Unexpected maintenance App PR")
     require(
         pr["changed_files"] == 1
         and e["files"] == [{"filename": PIN, "status": "modified"}],
@@ -101,7 +103,7 @@ def validate(e: dict) -> list[str]:
     )
     require(run["head_sha"] == head == e["event_sha"], "Tested SHA mismatch")
     require(
-        run["event"] == "workflow_dispatch"
+        run["event"] == "pull_request"
         and run["head_branch"] == BRANCH
         and run["path"] == ".github/workflows/test.yml"
         and run["name"] == "test"
@@ -109,9 +111,9 @@ def validate(e: dict) -> list[str]:
         "Unexpected CI workflow",
     )
     require(
-        all(run["actor"].get(k) == v for k, v in BOT.items())
-        and all(run["triggering_actor"].get(k) == v for k, v in BOT.items()),
-        "Non-bot CI dispatch or rerun",
+        all(run["actor"].get(k) == v for k, v in expected_bot.items())
+        and all(run["triggering_actor"].get(k) == v for k, v in expected_bot.items()),
+        "Unexpected CI trigger identity",
     )
     require(
         run["status"] == "completed"
@@ -120,6 +122,29 @@ def validate(e: dict) -> list[str]:
         "Missing successful independent CI",
     )
     require(e["trusted_ci"] == e["candidate_ci"], "Untrusted CI definition")
+    require(e["trusted_updater"] == e["candidate_updater"], "Untrusted updater definition")
+    updater = e["updater_run"]
+    require(
+        updater["id"] == e["updater_run_id"]
+        and updater["event"] == "schedule"
+        and updater["head_branch"] == "main"
+        and updater["head_sha"] == pr["base"]["sha"]
+        and updater["path"] == ".github/workflows/update-astral-pins.yml"
+        and updater["status"] == "completed"
+        and updater["conclusion"] == "success"
+        and updater["run_attempt"] == 1
+        and all(updater["actor"].get(k) == v for k, v in SCHEDULE_ACTOR.items())
+        and all(updater["triggering_actor"].get(k) == v for k, v in SCHEDULE_ACTOR.items()),
+        "Exact scheduled updater provenance not proven",
+    )
+    commit = e["head_commit"]
+    require(commit["sha"] == head, "Head commit moved")
+    require(all(commit["committer"].get(k) == v for k, v in expected_bot.items()),
+            "Head commit was not written by the maintenance App")
+    message = commit["commit"]["message"]
+    require(re.search(rf"(?m)^WSK-Updater-Run: {e['updater_run_id']}$", message) is not None
+            and re.search(r"(?m)^WSK-Updater-Event: schedule$", message) is not None,
+            "Scheduled updater trailer missing or mismatched")
     jobs = e["jobs"]
     require(
         len(jobs) == 3
@@ -192,7 +217,7 @@ def validate(e: dict) -> list[str]:
 
 
 def evaluate(evidence: dict) -> dict:
-    """Always HOLD; distinguish a patch candidate from rejected evidence."""
+    """Return MERGE_READY only for complete scheduled exact-SHA evidence."""
     try:
         changes = validate(evidence)
     except (KeyError, TypeError, ValueError, IndexError, AttributeError):
@@ -200,13 +225,15 @@ def evaluate(evidence: dict) -> dict:
         return {
             "decision": "HOLD",
             "content_ci_candidate": False,
-            "reasons": ["Incomplete, unsafe or stale evidence."] + REPORT_HOLDS,
+            "reasons": ["Incomplete, unsafe or stale evidence."],
         }
     return {
-        "decision": "HOLD",
+        "decision": "MERGE_READY",
         "content_ci_candidate": True,
         "tools": changes,
-        "reasons": REPORT_HOLDS,
+        "pr": evidence["pr"]["number"],
+        "head_sha": evidence["pr"]["head"]["sha"],
+        "reasons": ["Scheduled provenance, allowed patch, official digest and exact-head CI verified."],
     }
 
 
@@ -280,6 +307,11 @@ def collect(event: dict) -> dict:
         "Unexpected comparison paths",
     )
     before, after = content(base, PIN), content(head, PIN)
+    head_commit = get(f"{root}/commits/{head}")
+    trailer = re.findall(r"(?m)^WSK-Updater-Run: ([1-9][0-9]*)$", head_commit["commit"]["message"])
+    require(len(trailer) == 1, "Missing or ambiguous updater run trailer")
+    updater_run_id = int(trailer[0])
+    updater_run = get(f"{root}/actions/runs/{updater_run_id}")
     old, _ = pins(before)
     new, _ = pins(after)
     releases = {}
@@ -289,6 +321,7 @@ def collect(event: dict) -> dict:
             releases[tool] = get(f"/repos/astral-sh/{tool}/releases/tags/{tag}")
     evidence = {
         "repository": REPO,
+        "expected_bot": {"login": os.environ["WSK_MAINTENANCE_APP_SLUG"] + "[bot]", "type": "Bot"},
         "run": run,
         "pr": pr,
         "event_sha": event["workflow_run"]["head_sha"],
@@ -298,6 +331,11 @@ def collect(event: dict) -> dict:
         "files": [{"filename": f["filename"], "status": f["status"]} for f in files],
         "trusted_ci": content(base, ".github/workflows/test.yml"),
         "candidate_ci": content(head, ".github/workflows/test.yml"),
+        "trusted_updater": content(base, ".github/workflows/update-astral-pins.yml"),
+        "candidate_updater": content(head, ".github/workflows/update-astral-pins.yml"),
+        "head_commit": head_commit,
+        "updater_run_id": updater_run_id,
+        "updater_run": updater_run,
         "before": before,
         "after": after,
         "releases": releases,
@@ -326,15 +364,20 @@ def main() -> int:
         result = {
             "decision": "HOLD",
             "content_ci_candidate": False,
-            "reasons": ["Evidence collection unavailable or unsafe."] + REPORT_HOLDS,
+            "reasons": ["Evidence collection unavailable or unsafe."],
         }
     report = json.dumps(result, indent=2) + "\n"
     print(report, end="")
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with Path(summary).open("a") as stream:
             stream.write(
-                "## Astral merge policy (report only)\n\n```json\n" + report + "```\n"
+                "## Astral exact-SHA merge policy\n\n```json\n" + report + "```\n"
             )
+    if output := os.environ.get("GITHUB_OUTPUT"):
+        with Path(output).open("a") as stream:
+            stream.write(f"decision={result['decision']}\n")
+            if result["decision"] == "MERGE_READY":
+                stream.write(f"pr={result['pr']}\nhead_sha={result['head_sha']}\n")
     return 0
 
 

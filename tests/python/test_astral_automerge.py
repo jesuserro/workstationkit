@@ -14,7 +14,10 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 HEAD, BASE = "a" * 40, "b" * 40
 HASH = "sha256-" + base64.b64encode(bytes.fromhex("01" * 32)).decode()
-BOT = {"login": "github-actions[bot]", "type": "Bot"}
+BOT = {"login": "wsk-maintenance[bot]", "type": "Bot"}
+ACTION_BOT = {"login": "github-actions[bot]", "type": "Bot"}
+# Live GitHub attributes schedule runs to the last cron editor (repo owner).
+OWNER = {"login": "jesuserro", "type": "User"}
 
 
 @pytest.fixture
@@ -30,6 +33,7 @@ def evidence(policy):
     repo = {"full_name": policy["REPO"], "fork": False}
     return {
         "repository": policy["REPO"],
+        "expected_bot": BOT,
         "event_sha": HEAD,
         "workflow_id": 42,
         "run": {
@@ -37,7 +41,7 @@ def evidence(policy):
             "repository": repo,
             "head_repository": repo,
             "head_sha": HEAD,
-            "event": "workflow_dispatch",
+            "event": "pull_request",
             "head_branch": policy["BRANCH"],
             "path": ".github/workflows/test.yml",
             "name": "test",
@@ -62,6 +66,20 @@ def evidence(policy):
         "compare": {"status": "ahead", "behind_by": 0},
         "trusted_ci": "reviewed workflow",
         "candidate_ci": "reviewed workflow",
+        "trusted_updater": "reviewed updater",
+        "candidate_updater": "reviewed updater",
+        "updater_run_id": 77,
+        "updater_run": {
+            "id": 77, "event": "schedule", "head_branch": "main", "head_sha": BASE,
+            "path": ".github/workflows/update-astral-pins.yml", "status": "completed",
+            "conclusion": "success", "run_attempt": 1,
+            "actor": OWNER, "triggering_actor": OWNER,
+        },
+        "head_commit": {
+            "sha": HEAD,
+            "committer": BOT,
+            "commit": {"message": "chore(nix): update official Astral pins\n\nWSK-Updater-Run: 77\nWSK-Updater-Event: schedule"},
+        },
         "jobs": [
             {
                 "name": name,
@@ -124,7 +142,7 @@ def change(policy, evidence, tool, version):
 
 
 @pytest.mark.parametrize("tools", [("ruff",), ("uv",), ("ruff", "uv")])
-def test_safe_patches_are_candidates_but_always_hold(policy, evidence, tools):
+def test_safe_scheduled_patches_are_merge_ready(policy, evidence, tools):
     evidence["after"] = evidence["before"]
     for tool in tools:
         old, _ = policy["pins"](evidence["before"])
@@ -137,8 +155,8 @@ def test_safe_patches_are_candidates_but_always_hold(policy, evidence, tools):
     result = policy["evaluate"](evidence)
     assert result["content_ci_candidate"] is True
     assert result["tools"] == list(tools)
-    assert result["decision"] == "HOLD"
-    assert "Scheduled" in result["reasons"][0]
+    assert result["decision"] == "MERGE_READY"
+    assert result["head_sha"] == HEAD and result["pr"] == 12
 
 
 @pytest.mark.parametrize(
@@ -208,7 +226,7 @@ def test_pin_changes_fail_closed(policy, evidence, case):
     [
         (("event_sha",), "c" * 40),
         (("run", "head_sha"), "c" * 40),
-        (("run", "event"), "pull_request"),
+        (("run", "event"), "workflow_dispatch"),
         (("run", "conclusion"), "failure"),
         (("run", "status"), "in_progress"),
         (("run", "run_attempt"), 2),
@@ -230,6 +248,15 @@ def test_pin_changes_fail_closed(policy, evidence, case):
         (("compare", "status"), "diverged"),
         (("jobs",), []),
         (("trusted_ci",), None),
+        (("candidate_updater",), "spoofed updater"),
+        (("updater_run", "event"), "workflow_dispatch"),
+        (("updater_run", "head_sha"), "c" * 40),
+        (("updater_run", "run_attempt"), 2),
+        (("updater_run", "actor"), {"login": "human", "type": "User"}),
+        (("updater_run", "triggering_actor"), {"login": "human", "type": "User"}),
+        (("updater_run", "triggering_actor"), {"login": "jesuserro[bot]", "type": "Bot"}),
+        (("head_commit", "committer"), ACTION_BOT),
+        (("head_commit", "commit", "message"), "missing trailer"),
     ],
 )
 def test_missing_stale_or_foreign_evidence_holds(policy, evidence, path, value):
@@ -317,11 +344,14 @@ def mock_api(policy, evidence, monkeypatch, *, moved=False):
             "files": evidence["files"],
         },
         f"{root}/actions/workflows/test.yml": {"id": 42},
+        f"{root}/commits/{HEAD}": evidence["head_commit"],
+        f"{root}/actions/runs/77": evidence["updater_run"],
     }
     for ref, kind in ((BASE, "before"), (HEAD, "after")):
         for path, value in (
             (policy["PIN"], evidence[kind]),
             (".github/workflows/test.yml", evidence["trusted_ci"]),
+            (".github/workflows/update-astral-pins.yml", evidence["trusted_updater"]),
         ):
             responses[f"{root}/contents/{path}?ref={ref}"] = {
                 "type": "file",
@@ -347,6 +377,7 @@ def mock_api(policy, evidence, monkeypatch, *, moved=False):
         },
         "workflow_run": {"id": 10, "head_sha": HEAD},
     }
+    monkeypatch.setenv("WSK_MAINTENANCE_APP_SLUG", "wsk-maintenance")
     return event, calls, responses
 
 
@@ -355,7 +386,7 @@ def test_collector_uses_fresh_tag_metadata_and_no_candidate_execution(
 ):
     event, calls, _ = mock_api(policy, evidence, monkeypatch)
     result = policy["evaluate"](policy["collect"](event))
-    assert result["decision"] == "HOLD" and result["content_ci_candidate"] is True
+    assert result["decision"] == "MERGE_READY" and result["content_ci_candidate"] is True
     assert sum("/releases/tags/" in path for path in calls) == 1
     assert calls.count("/repos/jesuserro/workstationkit/pulls/12") == 2
 
@@ -398,13 +429,14 @@ def test_collection_failure_reports_hold(policy, monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
     monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
     monkeypatch.setenv("GITHUB_REPOSITORY", policy["REPO"])
+    monkeypatch.setenv("WSK_MAINTENANCE_APP_SLUG", "wsk-maintenance")
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     assert policy["main"]() == 0
     result = json.loads(capsys.readouterr().out)
     assert result["decision"] == "HOLD" and result["content_ci_candidate"] is False
 
 
-def test_workflow_is_structurally_report_only():
+def test_workflow_merges_only_policy_approved_exact_head():
     workflow = yaml.safe_load(
         (ROOT / ".github/workflows/astral-automerge.yml").read_text()
     )
@@ -417,18 +449,19 @@ def test_workflow_is_structurally_report_only():
         }
     }
     assert workflow["permissions"] == {
-        "contents": "read",
-        "actions": "read",
-        "pull-requests": "read",
+        "contents": "read", "actions": "read", "pull-requests": "read",
     }
-    assert set(workflow["jobs"]) == {"report"}
-    job = workflow["jobs"]["report"]
-    assert "workflow_run.event == 'workflow_dispatch'" in job["if"]
+    assert set(workflow["jobs"]) == {"evaluate-and-merge"}
+    job = workflow["jobs"]["evaluate-and-merge"]
+    assert "workflow_run.event == 'pull_request'" in job["if"]
     assert "workflow_run.conclusion == 'success'" in job["if"]
-    checkout, report = job["steps"]
+    checkout, report, token, merge = job["steps"]
     assert checkout["with"] == {
         "ref": "${{ github.sha }}",
         "persist-credentials": False,
     }
     assert report["run"] == "python3 scripts/astral_automerge.py"
-    assert report["env"] == {"GH_TOKEN": "${{ github.token }}"}
+    assert report["env"]["GH_TOKEN"] == "${{ github.token }}"
+    assert token["if"] == "steps.policy.outputs.decision == 'MERGE_READY'"
+    assert merge["if"] == "steps.policy.outputs.decision == 'MERGE_READY'"
+    assert '--match-head-commit "$TESTED_SHA"' in merge["run"]
