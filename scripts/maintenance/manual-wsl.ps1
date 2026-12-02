@@ -57,3 +57,10 @@ if ($updateOutput -match '(?i)restart|reboot|shutdown|reinici|cerrar.*WSL') {
 } else {
   Write-WslEvent "WARN" "WSL" "unknown/not verified" "unknown/not verified" "update completed but versions could not be verified"
 }
+if ($updateOutput -match '(?i)restart|reboot|shutdown|reinici|cerrar.*WSL') {
+  Write-WslEvent "RESTART_REQUIRED" "WSL restart assessment" "" "RESTART_REQUIRED" "explicit update output requested restart/shutdown; maintenance never performs it"
+} elseif ($updateOutput -match '(?i)(most recent version|already (?:up.to.date|installed)|latest version|versi[o\u00f3]n m[a\u00e1]s reciente|ya est[a\u00e1].*actualizad)') {
+  Write-WslEvent "RESTART_NOT_REQUIRED" "WSL restart assessment" "" "RESTART_NOT_REQUIRED" "updater explicitly reported an already-current installation"
+} else {
+  Write-WslEvent "RESTART_UNKNOWN" "WSL restart assessment" "" "RESTART_UNKNOWN" "update output did not prove restart required or not required; no shutdown attempted"
+}

@@ -1,11 +1,16 @@
 # Mantenimiento manual del equipo — an earlier internal review
 
+La semántica de fiabilidad M1–M7, la reconciliación WinGet, la evaluación de
+reinicio y la configuración mínima de GitHub App están en
+[MAINTENANCE_RELIABILITY.md](MAINTENANCE_RELIABILITY.md). Las rutas históricas
+`dotfiles` se conservan deliberadamente para compatibilidad de estado.
+
 Solo el usuario decide cuándo ejecutar actualizaciones. **No existe una tarea
 programada a las 05:00**, cron, timer o servicio residente asociado.
 
 ## Comandos
 
-Desde WSL, dentro de la carpeta Dotfiles:
+Desde WSL, dentro de la carpeta WorkstationKit:
 
     cd "$WORKSTATIONKIT_ROOT"
     make maintenance-preflight # compara CLI activa con declaración aprobada (offline)
@@ -80,7 +85,7 @@ con OSC 8 se imprime una URL `file://` absoluta y puede usarse `make tooling-ope
    reinicia ni ejecuta `wsl --shutdown` automáticamente.
 6. FirstMate: fase informativa bajo política **PIN-FROZEN**. Comunica `FROZEN`
    con el SHA fijado; no hace `ls-remote`, no refresca ni promueve el pin, y no
-   sustituye un supervisor activo. `WARN` solo si falta el checkout Dotfiles o
+   sustituye un supervisor activo. `WARN` solo si falta el checkout WorkstationKit o
    un SHA válido (fallo real, no drift de upstream). Herdr, Treehouse y el PKC
    no esencial quedan igualmente congelados: sin promoción de pins ni desactivar
    agentes, MCP, herramientas o procesos activos (incluidos Serena/GitNexus en

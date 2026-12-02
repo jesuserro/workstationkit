@@ -1,5 +1,6 @@
-# Daily stable Astral proposals only; no flake.lock changes, activation or auto-merge.
-# Expensive candidate builds run once in the explicitly dispatched test.yml.
+# Daily stable Astral proposals only; no flake.lock changes or activation.
+# The maintenance GitHub App creates the PR so ordinary pull_request CI starts
+# automatically instead of entering GITHUB_TOKEN's approval-required state.
 name: update-astral-pins
 
 on:
@@ -20,9 +21,8 @@ jobs:
     # Manual dispatch must use the reviewed workflow on main.
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-      pull-requests: write
-      actions: write
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
@@ -34,6 +34,17 @@ jobs:
         with:
           github-token: ""
           diagnostic-endpoint: ""
+
+      - name: Require governed maintenance App credentials
+        env:
+          APP_ID: ${{ secrets.WSK_MAINTENANCE_APP_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.WSK_MAINTENANCE_APP_PRIVATE_KEY }}
+          APP_SLUG: ${{ vars.WSK_MAINTENANCE_APP_SLUG }}
+        run: |
+          if [ -z "$APP_ID" ] || [ -z "$APP_PRIVATE_KEY" ] || [ -z "$APP_SLUG" ]; then
+            echo "::error::Configure the installed maintenance GitHub App ID, private key and slug; GITHUB_TOKEN-created PR checks require manual approval."
+            exit 1
+          fi
 
       - name: Snapshot BEFORE requested closures
         id: closures
@@ -76,13 +87,34 @@ jobs:
           path: ${{ steps.closures.outputs.directory }}/*.json
           retention-days: 14
 
+      - name: Mint maintenance App token
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1  # v3.2.0
+        with:
+          app-id: ${{ secrets.WSK_MAINTENANCE_APP_ID }}
+          private-key: ${{ secrets.WSK_MAINTENANCE_APP_PRIVATE_KEY }}
+
+      - name: Resolve maintenance App bot identity
+        id: app-identity
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ vars.WSK_MAINTENANCE_APP_SLUG }}
+        run: echo "bot-id=$(gh api "/users/${APP_SLUG}%5Bbot%5D" --jq .id)" >> "$GITHUB_OUTPUT"
+
       # Always let create-pull-request reconcile its branch, including a NOOP
       # after merge. A stable branch updates one PR rather than accumulating PRs.
       - name: Create or update Astral pull request
         id: cpr
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1  # v8
         with:
-          commit-message: "chore(nix): update official Astral pins"
+          token: ${{ steps.app-token.outputs.token }}
+          committer: ${{ vars.WSK_MAINTENANCE_APP_SLUG }}[bot] <${{ steps.app-identity.outputs.bot-id }}+${{ vars.WSK_MAINTENANCE_APP_SLUG }}[bot]@users.noreply.github.com>
+          author: ${{ vars.WSK_MAINTENANCE_APP_SLUG }}[bot] <${{ steps.app-identity.outputs.bot-id }}+${{ vars.WSK_MAINTENANCE_APP_SLUG }}[bot]@users.noreply.github.com>
+          commit-message: |
+            chore(nix): update official Astral pins
+
+            WSK-Updater-Run: ${{ github.run_id }}
+            WSK-Updater-Event: ${{ github.event_name }}
           title: "chore(nix): update official Astral pins"
           branch: chore/update-astral-pins
           add-paths: nix/pkgs/astral-binaries.nix
@@ -98,16 +130,9 @@ jobs:
             both profiles are in the astral-requested-closures artifact:
             ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
-            Full test.yml CI is dispatched on this branch for candidate builds and
-            runtime closure membership. Review that run before merging.
-            No auto-merge or Home Manager activation.
-
-      - name: Dispatch full CI for Astral PR (no approval hold)
-        if: ${{ steps.cpr.outputs.pull-request-number != '' && (steps.cpr.outputs.pull-request-operation == 'created' || steps.cpr.outputs.pull-request-operation == 'updated') }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_BRANCH: ${{ steps.cpr.outputs.pull-request-branch }}
-        run: gh workflow run test.yml --ref "$PR_BRANCH"
+            Full pull_request CI validates the exact head for candidate builds and
+            runtime closure membership. Governed patch auto-merge remains fail-closed.
+            No Home Manager activation.
 
       - name: Clean closure temporary files
         if: always() && steps.closures.outputs.directory != ''

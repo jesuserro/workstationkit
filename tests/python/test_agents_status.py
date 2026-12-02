@@ -111,7 +111,7 @@ def test_make_target_and_docs_preserve_read_only_routing_boundary() -> None:
 
 
 
-def test_bot_lock_ci_dispatch_contract() -> None:
+def test_app_authored_lock_pr_uses_ordinary_pull_request_ci() -> None:
     workflow = (ROOT / ".github/workflows/test.yml").read_text(encoding="utf-8")
     updater = (ROOT / ".github/workflows/update-flake-lock.yml").read_text(encoding="utf-8")
     assert "  pull_request:\n  workflow_dispatch:" in workflow
@@ -119,7 +119,9 @@ def test_bot_lock_ci_dispatch_contract() -> None:
     assert "  workflow_dispatch:" in workflow
     assert workflow.count("github.event_name == 'workflow_dispatch'") >= 2
     assert 'echo "changed=true" >> "$GITHUB_OUTPUT"' in workflow
-    assert "      actions: write" in updater
+    assert "      actions: write" not in updater
+    assert "actions/create-github-app-token@" in updater
+    assert "token: ${{ steps.app-token.outputs.token }}" in updater
     assert "id: cpr" in updater
-    assert 'gh workflow run test.yml --ref "$PR_BRANCH"' in updater
-    assert "steps.cpr.outputs.pull-request-branch" in updater
+    assert 'gh workflow run test.yml --ref "$PR_BRANCH"' not in updater
+    assert "WSK-Updater-Run:" in updater

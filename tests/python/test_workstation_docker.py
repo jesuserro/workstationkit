@@ -344,6 +344,8 @@ def test_docker_updated_pandoc_1603_preserved(
             "Get-Slice",
             "Get-WinGetTableRowsFromText",
             "Get-WinGetInstalledVersionFromText",
+            "Get-WinGetInstalledEvidenceFromText",
+            "Get-WinGetVerifiedVersionDecision",
             "Get-WinGetKnownMessage",
             "Test-WinGetUpdateTechnologyMismatch",
             "Get-PandocMsiEvidence",

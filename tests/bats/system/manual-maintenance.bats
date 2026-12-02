@@ -152,7 +152,7 @@ run_simulation() {
 	run powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(wslpath -w "$MAINTENANCE_PS")" -Report -StateRoot "$(wslpath -w "${TEST_TEMP_DIR}/success")"
 	[[ "$status" -eq 0 ]]
 	[[ "$output" == *"report=current"* ]]
-	[[ "$output" == *"BEGIN DOTFILES MAINTENANCE REPORT"* ]]
+	[[ "$output" == *"BEGIN WORKSTATIONKIT MAINTENANCE REPORT"* ]]
 }
 
 @test "maintenance stdout stderr and heartbeat are visible before simulated child exits" {
@@ -206,6 +206,6 @@ run_simulation() {
 	before="$(stat -c %Y "$report")"
 	run powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(wslpath -w "$MAINTENANCE_PS")" -Report -StateRoot "$(wslpath -w "${TEST_TEMP_DIR}/success")"
 	[[ "$status" -eq 0 ]]
-	[[ "$output" == *"BEGIN DOTFILES MAINTENANCE REPORT"* ]]
+	[[ "$output" == *"BEGIN WORKSTATIONKIT MAINTENANCE REPORT"* ]]
 	[[ "$(stat -c %Y "$report")" -eq "$before" ]]
 }

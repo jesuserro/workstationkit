@@ -99,12 +99,53 @@ def test_offline_report_cli_uses_existing_snapshot_wrapper_and_escapes_markdown(
         check=True,
     )
     assert (
-        "| Scope | Tool | Owner / provenance | Before | Current (after) | Available | Status |"
+        "| Scope | Tool | Owner / provenance | Installed before | Installed / observed after | Approved state | Upstream / candidate state | Run state |"
         in result.stdout
     )
     assert "tool&#124;&lt;x&gt; next" in result.stdout
     assert "unchanged" in result.stdout
     assert len(list(tmp_path.iterdir())) == 2
+
+
+def test_report_separates_states_and_reconciles_exact_package_evidence():
+    before = {"generated_at": "before", "items": [
+        item("Cursor", "3.32.10", category="windows", owner="Windows", id="Anysphere.Cursor"),
+        item("Desktop Commander", "0.3.4", "unknown", owner="HOME DC local (pinned release)"),
+    ]}
+    after = {"generated_at": "after", "items": [
+        item("Cursor", "", "missing", category="windows", owner="Windows", id="Anysphere.Cursor"),
+        item("Desktop Commander", "0.3.4", "ok", owner="HOME DC local (pinned release)"),
+    ]}
+    winget = {
+        "observed": True,
+        "inventory": [],
+        "results": {"Anysphere.Cursor": {
+            "package_id": "Anysphere.Cursor", "package_name": "Cursor",
+            "version_before": "3.32.10", "version_target": "3.32.25",
+            "version_after": "3.32.25", "status": "OK", "exit_code": "0", "message": "verified",
+        }},
+    }
+    md = v.tooling_report_markdown(before, after, winget=winget)
+    assert "Installed / observed after" in md
+    assert "Approved state" in md and "Upstream / candidate state" in md and "Run state" in md
+    assert "3.32.25" in md and "package-specific WinGet verification reconciled broad inventory miss" in md
+    assert "| 0.3.4 | 0.3.4 | PIN_OWNED" in md
+    assert "verification improved" in md
+
+
+def test_restart_section_includes_windows_apps_and_wsl_without_inference():
+    events = [
+        {"phase": "Restart assessment", "state": "RESTART_NOT_REQUIRED", "item": "Windows",
+         "before": "", "after": "RESTART_NOT_REQUIRED", "message": "bounded markers absent"},
+        {"phase": "Restart assessment", "state": "RESTART_NOT_PROBED", "item": "Cursor",
+         "before": "", "after": "RESTART_NOT_PROBED", "message": "process not inspected"},
+        {"phase": "WSL", "state": "RESTART_UNKNOWN", "item": "WSL restart assessment",
+         "before": "", "after": "RESTART_UNKNOWN", "message": "output inconclusive"},
+    ]
+    md = v.tooling_report_markdown({"items": []}, {"items": []}, events=events)
+    section = md.split("## Restart assessment", 1)[1].split("## Updates", 1)[0]
+    assert "Windows" in section and "Cursor" in section and "WSL restart assessment" in section
+    assert "RESTART_UNKNOWN" in section and "RESTART_NOT_PROBED" in section
 
 
 def test_new_package_and_probe_contracts():
@@ -234,14 +275,21 @@ def test_single_report_covers_windows_wsl_events_and_winget_without_faking(run_e
     for heading in ("### AI coding agents", "### Docker", "### Cloud CLIs"):
         assert heading in md
     assert md.index("### AI coding agents") < md.index("### Docker") < md.index("### Cloud CLIs")
-    assert "| WSL | Codex | Nix | codex 0.1 | codex 0.2 | lock-owned (flake PR) | version changed |" in md
+    assert (
+        "| WSL | Codex | Nix | codex 0.1 | codex 0.2 | NOT_TRACKED | "
+        "lock-owned (flake PR) | version changed |"
+    ) in md
     # Unknown stays unknown; baseline missing for Windows is "not observed", never "added".
     assert "| WSL | Claude | Nix | unknown | unknown |" in md
     assert (
-        "| Windows | PowerShell | Windows (WinGet Microsoft.PowerShell) | not observed | 7.6.10.0 | 7.7.0.0 | "
+        "| Windows | PowerShell | Windows (WinGet Microsoft.PowerShell) | not observed | 7.6.10.0 | "
+        "NOT_TRACKED | 7.7.0.0 | "
         "no baseline; WinGet held: known MSI-&gt;MSIX migration; candidate 7.7.0.0 not applied |"
     ) in md
-    assert "| Windows | Docker Desktop | Windows (WinGet Docker.DockerDesktop) | not observed | 4.99.0 | none offered (WinGet) |" in md
+    assert (
+        "| Windows | Docker Desktop | Windows (WinGet Docker.DockerDesktop) | not observed | 4.99.0 | "
+        "NOT_TRACKED | none offered (WinGet) | no baseline |"
+    ) in md
     assert "project-local only (no global install by policy)" in md
     # WinGet evidence: relevant rows only, repeated IDs explained, no full dump.
     assert "Repeated package IDs: 1 (informational, not a problem" in md

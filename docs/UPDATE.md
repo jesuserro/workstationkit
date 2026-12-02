@@ -33,8 +33,10 @@ only `nix/pkgs/astral-binaries.nix`; exact versions and SRI hashes appear in
 that diff. Drafts, prereleases, invalid/missing digests, downgrades and changed
 digests for an already pinned version fail closed. Identical releases are a
 NOOP: no new commit or CI dispatch. The proposal branch is deleted after merge
-on a subsequent updater run. These workflows never activate Home Manager or
-auto-merge; merging and later activation remain separate human decisions.
+on a subsequent updater run. These workflows never activate Home Manager.
+Routine lock PRs remain human-review-only. Eligible Astral `ruff`/`uv`
+patch-only PRs may merge through the exact-SHA policy in
+[ASTRAL_AUTOMERGE.md](ASTRAL_AUTOMERGE.md); all other proposals HOLD.
 
 Both updaters evaluate with `make nix-check`. The Astral updater records BEFORE
 and AFTER requested derivation closures for both Home Manager profiles in its
@@ -43,13 +45,14 @@ This instantiates derivations without building them; successful evaluation does
 not prove a build. Full `test.yml` CI builds both candidate profiles and reports
 runtime closure membership on the proposal branch, without activation.
 
-Bot-created `pull_request` runs may require GitHub approval. Each updater
-explicitly dispatches the full read-only `test.yml` via `workflow_dispatch` when
-its PR is created or updated, using only the branch returned by
-`create-pull-request`. All PRs, including lock-only and Astral-only PRs, receive normal read-only CI. Dispatch avoids the
-approval hold without skipping checks or granting the test workflow write access.
-For independently created proposals, manually dispatch `test.yml` on the branch
-before considering merge.
+GitHub places PR runs created by the default `GITHUB_TOKEN` in an
+approval-required state. The updaters therefore fail closed unless the installed
+maintenance GitHub App credentials are present, and pass that installation token
+only to `create-pull-request`. This produces ordinary read-only `pull_request`
+CI without weakening `test.yml` permissions. See
+[maintenance reliability](MAINTENANCE_RELIABILITY.md) for the minimal owner setup
+and required-check audit. A manual dispatch is useful diagnosis but is not a
+substitute for protected PR checks and cannot authorize auto-merge.
 
 ## Version inventory
 

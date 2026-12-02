@@ -1,5 +1,7 @@
 # Documentation
 
+- [Maintenance reliability and observability](MAINTENANCE_RELIABILITY.md)
+
 - [Install](INSTALL.md)
 - [Nix and Home Manager](NIX_HOME_MANAGER.md)
 - [PKC toolchain](PKC_TOOLCHAIN.md)
