@@ -1217,6 +1217,9 @@ def tooling_rows(previous: dict | None, current: dict) -> list[dict]:
             status = "scope changed"
         elif a and a.get("status") != "ok" and b and b.get("status") == "ok":
             status = "verification improved"
+        elif "unknown" in (before, after):
+            # An unversioned observation never proves a version change.
+            status = "unknown"
         elif before != after:
             status = "version changed"
         elif a.get("owner") != b.get("owner") or a.get("path") != b.get("path"):

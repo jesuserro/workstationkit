@@ -596,20 +596,34 @@ function Get-WinGetVerifiedVersionDecision {
     $decision.Message = "package identity/scope ambiguous (exact id registrations=$MatchCount)"
     return [pscustomobject]$decision
   }
-  $strict = '^\d+(?:\.\d+){1,3}$'
-  if ($VersionBefore -notmatch $strict -or $VersionTarget -notmatch $strict -or $VersionAfter -notmatch $strict) {
-    $decision.Message = "unknown or prerelease version; strict numeric comparison refused"
+  if ([string]::IsNullOrWhiteSpace($VersionAfter) -or [string]::IsNullOrWhiteSpace($VersionTarget)) {
     return [pscustomobject]$decision
   }
-  $before = [version]$VersionBefore
-  $target = [version]$VersionTarget
-  $after = [version]$VersionAfter
-  if ($target -lt $before) {
+  # TryParse, never a cast: a component above Int32 must fail closed, not throw
+  # out of the package loop.
+  $strict = '^\d+(?:\.\d+){1,3}$'
+  $parse = {
+    param([string]$Text)
+    $parsed = $null
+    if (($Text -match $strict) -and [version]::TryParse($Text, [ref]$parsed)) { return $parsed }
+    return $null
+  }
+  $before = & $parse $VersionBefore
+  $target = & $parse $VersionTarget
+  $after = & $parse $VersionAfter
+  if ($null -ne $before -and $null -ne $target -and $target -lt $before) {
     $decision.Message = "target is a downgrade from the verified pre-install version"
     return [pscustomobject]$decision
   }
+  # Exact literal equality with the offered target needs no numeric
+  # interpretation, so an unknown pre-install version (-IncludeUnknown) or a
+  # non-numeric target still verifies exactly as before the package-aware rules.
   if ($VersionAfter -ceq $VersionTarget) {
     return [pscustomobject]@{ Confirmed = $true; State = "EXACT"; Message = "exact target version verified" }
+  }
+  if ($null -eq $before -or $null -eq $target -or $null -eq $after) {
+    $decision.Message = "unknown or prerelease version; strict numeric comparison refused"
+    return [pscustomobject]$decision
   }
   # Oh My Posh's package registration uses a four-component Windows version
   # while the WinGet manifest uses three components. Permit only the observed

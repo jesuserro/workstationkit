@@ -11,7 +11,9 @@ commit. The default-branch `workflow_run` policy accepts only an ordinary
 - one open same-repository PR on `chore/update-astral-pins`, authored and
   committed by the configured maintenance App;
 - a first-attempt successful scheduled updater run on the PR base SHA, bound to
-  the head by exact commit trailers;
+  the head by exact commit trailers. GitHub attributes `schedule` runs to the
+  user who last edited the cron line, so its `actor` and `triggering_actor` must
+  both be the repository owner (`User`), not `github-actions[bot]`;
 - exactly one changed file, `nix/pkgs/astral-binaries.nix`, with trusted updater
   and CI workflow bytes unchanged from the base;
 - complete exact-head `validate` and `nix-validate` jobs and required steps;
@@ -21,7 +23,7 @@ commit. The default-branch `workflow_run` policy accepts only an ordinary
 - an up-to-date base and a final unchanged PR base/head observation.
 
 Only after `MERGE_READY` does the workflow mint a short-lived installation
-token and call:
+token, scoped to `contents: write` and `pull-requests: write` only, and call:
 
 ```text
 gh pr merge <number> --squash --match-head-commit <tested-sha>

@@ -16,6 +16,8 @@ HEAD, BASE = "a" * 40, "b" * 40
 HASH = "sha256-" + base64.b64encode(bytes.fromhex("01" * 32)).decode()
 BOT = {"login": "wsk-maintenance[bot]", "type": "Bot"}
 ACTION_BOT = {"login": "github-actions[bot]", "type": "Bot"}
+# Live GitHub attributes schedule runs to the last cron editor (repo owner).
+OWNER = {"login": "jesuserro", "type": "User"}
 
 
 @pytest.fixture
@@ -71,7 +73,7 @@ def evidence(policy):
             "id": 77, "event": "schedule", "head_branch": "main", "head_sha": BASE,
             "path": ".github/workflows/update-astral-pins.yml", "status": "completed",
             "conclusion": "success", "run_attempt": 1,
-            "actor": ACTION_BOT, "triggering_actor": ACTION_BOT,
+            "actor": OWNER, "triggering_actor": OWNER,
         },
         "head_commit": {
             "sha": HEAD,
@@ -249,6 +251,10 @@ def test_pin_changes_fail_closed(policy, evidence, case):
         (("candidate_updater",), "spoofed updater"),
         (("updater_run", "event"), "workflow_dispatch"),
         (("updater_run", "head_sha"), "c" * 40),
+        (("updater_run", "run_attempt"), 2),
+        (("updater_run", "actor"), {"login": "human", "type": "User"}),
+        (("updater_run", "triggering_actor"), {"login": "human", "type": "User"}),
+        (("updater_run", "triggering_actor"), {"login": "jesuserro[bot]", "type": "Bot"}),
         (("head_commit", "committer"), ACTION_BOT),
         (("head_commit", "commit", "message"), "missing trailer"),
     ],

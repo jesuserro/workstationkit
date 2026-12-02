@@ -48,6 +48,9 @@ jobs:
         with:
           app-id: ${{ secrets.WSK_MAINTENANCE_APP_ID }}
           private-key: ${{ secrets.WSK_MAINTENANCE_APP_PRIVATE_KEY }}
+          # Least privilege: merge only; no issues, workflows or administration.
+          permission-contents: write
+          permission-pull-requests: write
 
       - name: Merge protected exact head
         if: steps.policy.outputs.decision == 'MERGE_READY'

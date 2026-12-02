@@ -14,6 +14,24 @@ def workflows():
     return {p.name: yaml.safe_load(p.read_text()) for p in (ROOT / '.github/workflows').glob('*.yml')}
 
 
+APP_SECRET_WORKFLOWS = {'update-flake-lock.yml', 'update-astral-pins.yml', 'astral-automerge.yml'}
+APP_TOKEN_ACTION = 'actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1'
+APP_PRESENCE_CHECK = 'Require governed maintenance App credentials'
+
+
+def assert_governed_app_secret_step(name, job, step):
+    """Only the maintenance App ID/key, only to mint a token or prove presence."""
+    assert name in APP_SECRET_WORKFLOWS
+    referenced = set(re.findall(r'secrets\.([A-Za-z0-9_]+)', str(step)))
+    assert referenced <= {'WSK_MAINTENANCE_APP_ID', 'WSK_MAINTENANCE_APP_PRIVATE_KEY'}
+    assert step.get('uses') == APP_TOKEN_ACTION or step.get('name') == APP_PRESENCE_CHECK
+    if step.get('name') == APP_PRESENCE_CHECK:
+        assert 'secrets.' not in step['run']
+    guard = job['if']
+    assert "github.repository == 'jesuserro/workstationkit'" in guard
+    assert "github.event.repository.default_branch == 'main'" in guard
+
+
 def test_public_workflow_trust_boundaries():
     for name, w in workflows().items():
         assert not any(v == 'write' for v in w.get('permissions', {}).values())
@@ -31,7 +49,8 @@ def test_public_workflow_trust_boundaries():
                     assert re.fullmatch(r'[\w.-]+/[\w.-]+@[0-9a-f]{40}', step['uses'])
                 if step.get('uses', '').startswith('actions/checkout@'):
                     assert step['with']['persist-credentials'] is False
-                assert 'secrets.' not in str(step)
+                if 'secrets.' in str(step):
+                    assert_governed_app_secret_step(name, job, step)
                 assert 'download-artifact' not in step.get('uses', '')
     ci = workflows()['test.yml']
     assert ci['permissions'] == {'contents': 'read'}

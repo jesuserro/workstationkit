@@ -132,7 +132,7 @@ function Add-MaintenanceEvent {
   $detail = @($stateName, $event.Item, $transition, $event.Message) | Where-Object { $_ }
   $displayState = switch ($stateName) {
     { $_ -in @("UPDATED", "UNCHANGED", "VALIDATED", "ACTIVATED", "CHECKED", "FROZEN", "PHASED") } { "PASS"; break }
-    { $_ -in @("WARN", "HELD", "CANDIDATE", "RESTART_REQUIRED") } { "WARN"; break }
+    { $_ -in @("WARN", "HELD", "CANDIDATE", "RESTART_REQUIRED", "RESTART_UNKNOWN") } { "WARN"; break }
     "FAIL" { "FAIL"; break }
     "SKIPPED" { "SKIPPED"; break }
     default { "PASS" }
@@ -288,7 +288,7 @@ function Invoke-Stage {
     "SKIPPED"
   } elseif (($code -ne 0) -or ($phaseEvents.State -contains "FAIL")) {
     "FAIL"
-  } elseif (@($phaseEvents | Where-Object { $_.State -in @("WARN", "HELD", "CANDIDATE", "RESTART_REQUIRED") }).Count -gt 0) {
+  } elseif (@($phaseEvents | Where-Object { $_.State -in @("WARN", "HELD", "CANDIDATE", "RESTART_REQUIRED", "RESTART_UNKNOWN") }).Count -gt 0) {
     "WARN"
   } elseif (($phaseEvents.Count -gt 0) -and (@($phaseEvents | Where-Object { $_.State -ne "SKIPPED" }).Count -eq 0)) {
     "SKIPPED"
@@ -309,7 +309,7 @@ function Update-StageResultFromEvidence {
   $phaseEvents = @($script:Events | Where-Object { $_.Phase -eq $Stage.Name })
   if ($phaseEvents.State -contains "FAIL") {
     $Stage.Result = "FAIL"
-  } elseif (($Stage.Result -eq "PASS") -and (@($phaseEvents | Where-Object { $_.State -in @("WARN", "HELD", "CANDIDATE", "RESTART_REQUIRED") }).Count -gt 0)) {
+  } elseif (($Stage.Result -eq "PASS") -and (@($phaseEvents | Where-Object { $_.State -in @("WARN", "HELD", "CANDIDATE", "RESTART_REQUIRED", "RESTART_UNKNOWN") }).Count -gt 0)) {
     $Stage.Result = "WARN"
   }
   Write-StateLine $Stage.Result ("{0} | elapsed={1}s | exit={2} | log={3}" -f $Stage.Name, $Stage.ElapsedSeconds, $Stage.ExitCode, (Get-SafeLogPath $Stage.LogPath $RunDirectory))
@@ -520,7 +520,7 @@ function Write-MaintenanceReport {
   [void]$lines.Add(("Deferred, benign ({0}):" -f $deferred.Count))
   if ($deferred.Count -eq 0) { [void]$lines.Add("- none") }
   foreach ($event in $deferred) { [void]$lines.Add(("- {0} / {1}: {2} | {3}" -f $event.Phase, $event.Item, $event.After, $event.Message)) }
-  $notices = @($script:Events | Where-Object { $_.State -in @("WARN", "HELD", "CANDIDATE", "RESTART_REQUIRED", "SKIPPED", "FAIL") })
+  $notices = @($script:Events | Where-Object { $_.State -in @("WARN", "HELD", "CANDIDATE", "RESTART_REQUIRED", "RESTART_UNKNOWN", "SKIPPED", "FAIL") })
   [void]$lines.Add(("Warnings/errors/skips ({0}):" -f $notices.Count))
   if ($notices.Count -eq 0) { [void]$lines.Add("- none") }
   foreach ($event in $notices) {

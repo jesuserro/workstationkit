@@ -150,8 +150,11 @@ def test_updater_updates_pr_body_and_delegates_builds_without_skipping_ci():
     assert runs.index("snapshot --output") < runs.index("nix flake update")
     assert runs.index("nix flake update") < runs.index("--after")
     assert 'mktemp -d "$RUNNER_TEMP/' in runs
-    assert "gh workflow run test.yml" in runs
+    # CI is no longer dispatched: the maintenance App authors the PR, so the
+    # ordinary pull_request run starts without an approval hold.
+    assert "gh workflow run test.yml" not in runs
     cpr = next(step for step in steps if step.get("id") == "cpr")
+    assert cpr["with"]["token"] == "${{ steps.app-token.outputs.token }}"
     assert "body-path" in cpr["with"] and "body" not in cpr["with"]
     assert "gh pr comment" not in runs
     ci = (ROOT / ".github/workflows/test.yml").read_text()

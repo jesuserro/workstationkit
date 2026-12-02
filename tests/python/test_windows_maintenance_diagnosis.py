@@ -256,6 +256,14 @@ $row.message
         ("Example.App", "1.0.0", "1.1.0-beta.1", "1.1.0", 1, False, "UNKNOWN"),
         ("Example.App", "1.0.0", "1.1.0", "unknown", 1, False, "UNKNOWN"),
         ("Example.App", "1.0.0", "1.1.0", "1.1.0", 2, False, "UNKNOWN"),
+        # -IncludeUnknown: an exact literal match never needs the pre-install version.
+        ("Example.App", "Unknown", "1.1.0", "1.1.0", 1, True, "EXACT"),
+        ("Example.App", "< 2.0", "2.1.0", "2.1.0", 1, True, "EXACT"),
+        ("Example.App", "Unknown", "1.1.0", "1.2.0", 1, False, "UNKNOWN"),
+        ("Example.App", "1.0.0", "1.1.0", "", 1, False, "UNKNOWN"),
+        # Int32-overflowing components must fail closed, never throw.
+        ("Example.App", "1.0.0", "1.0.0.20241201999", "1.0.0.20241201999", 1, True, "EXACT"),
+        ("Example.App", "1.0.0", "1.0.0.20241201999", "1.0.0.20241202999", 1, False, "UNKNOWN"),
     ],
 )
 def test_package_aware_winget_version_decision_fails_closed(
@@ -477,3 +485,32 @@ $retry = @(Get-WinGetRetryPlanFromTsv $WinGetResultFile)
     assert payload["FailStatus"] == "FAIL"
     assert payload["RetryId"] == "JohnMacFarlane.Pandoc"
     assert payload["Target"] == "7.7.0"
+
+
+@pytest.mark.parametrize(
+    ("state", "display"),
+    [
+        ("RESTART_REQUIRED", "WARN"),
+        ("RESTART_UNKNOWN", "WARN"),
+        ("RESTART_NOT_REQUIRED", "PASS"),
+        ("RESTART_NOT_PROBED", "PASS"),
+    ],
+)
+def test_restart_unknown_is_actionable_never_pass(tmp_path, state, display):
+    manual = ROOT / "scripts/maintenance/manual-windows.ps1"
+    script = ps_functions(manual, ["Get-CleanText", "Add-MaintenanceEvent"])
+    script += rf"""
+$script:Events = New-Object System.Collections.ArrayList
+$script:lines = @()
+function Write-StateLine {{ param($State, $Message) $script:lines += $State }}
+Add-MaintenanceEvent 'WSL' '{state}' 'WSL restart assessment' '' '{state}' 'synthetic'
+$script:lines -join ','
+"""
+    result = powershell(script, tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.strip() == display
+    text = manual.read_text(encoding="utf-8")
+    # Stage escalation and report notices use the same actionable set.
+    warn_set = '@("WARN", "HELD", "CANDIDATE", "RESTART_REQUIRED", "RESTART_UNKNOWN")'
+    assert text.count(warn_set) == 3
+    assert '"RESTART_UNKNOWN", "SKIPPED", "FAIL")' in text

@@ -19,7 +19,11 @@ from pathlib import Path
 REPO = "jesuserro/workstationkit"
 BRANCH = "chore/update-astral-pins"
 PIN = "nix/pkgs/astral-binaries.nix"
-ACTION_BOT = {"login": "github-actions[bot]", "type": "Bot"}
+# GitHub attributes a `schedule` run to the user who last changed the cron
+# line, not to github-actions[bot] (observed: runs 46806221354, 46782653303).
+# Only the repository owner may be that identity; the event itself is not
+# user-triggerable, and run_attempt == 1 excludes reruns by anyone.
+SCHEDULE_ACTOR = {"login": REPO.split("/")[0], "type": "User"}
 SHA = re.compile(r"[0-9a-f]{40}")
 VERSION = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 
@@ -129,8 +133,8 @@ def validate(e: dict) -> list[str]:
         and updater["status"] == "completed"
         and updater["conclusion"] == "success"
         and updater["run_attempt"] == 1
-        and all(updater["actor"].get(k) == v for k, v in ACTION_BOT.items())
-        and all(updater["triggering_actor"].get(k) == v for k, v in ACTION_BOT.items()),
+        and all(updater["actor"].get(k) == v for k, v in SCHEDULE_ACTOR.items())
+        and all(updater["triggering_actor"].get(k) == v for k, v in SCHEDULE_ACTOR.items()),
         "Exact scheduled updater provenance not proven",
     )
     commit = e["head_commit"]

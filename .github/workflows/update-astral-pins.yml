@@ -93,6 +93,10 @@ jobs:
         with:
           app-id: ${{ secrets.WSK_MAINTENANCE_APP_ID }}
           private-key: ${{ secrets.WSK_MAINTENANCE_APP_PRIVATE_KEY }}
+          # Least privilege: commit the branch, open/update the PR, apply labels.
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
 
       - name: Resolve maintenance App bot identity
         id: app-identity

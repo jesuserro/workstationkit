@@ -59,6 +59,19 @@ def test_full_outer_report_preserves_unknown_missing_and_unchanged():
     assert v.tooling_rows(None, after)[0]["status"] == "no baseline"
 
 
+@pytest.mark.parametrize(
+    ("before", "after", "expected"),
+    [
+        (item("t", ""), item("t", "1.2"), "unknown"),
+        (item("t", "1.0"), item("t", ""), "unknown"),
+        (item("t", "", "timeout"), item("t", "1.2"), "verification improved"),
+    ],
+)
+def test_unversioned_observation_never_claims_version_change(before, after, expected):
+    rows = v.tooling_rows({"items": [before]}, {"items": [after]})
+    assert rows[0]["status"] == expected
+
+
 def test_mcp_inventory_matches_manifest_without_running_or_printing_payload(
     monkeypatch,
 ):

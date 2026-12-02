@@ -202,3 +202,24 @@ def test_bot_only_pin_changes_use_ordinary_read_only_pr_ci():
     trigger = workflow.get("on", workflow.get(True))
     assert trigger["pull_request"] is None
     assert "workflow_dispatch" in trigger
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("update-flake-lock.yml", {"contents", "pull-requests", "issues"}),
+        ("update-astral-pins.yml", {"contents", "pull-requests", "issues"}),
+        ("astral-automerge.yml", {"contents", "pull-requests"}),
+    ],
+)
+def test_maintenance_app_tokens_are_scoped_to_least_privilege(name, expected):
+    workflow = yaml.safe_load((ROOT / ".github/workflows" / name).read_text())
+    steps = [s for job in workflow["jobs"].values() for s in job["steps"]]
+    mints = [s for s in steps if "create-github-app-token" in s.get("uses", "")]
+    assert len(mints) == 1
+    scoped = {
+        key.removeprefix("permission-"): value
+        for key, value in mints[0]["with"].items()
+        if key.startswith("permission-")
+    }
+    assert scoped == {permission: "write" for permission in expected}
