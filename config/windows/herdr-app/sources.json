@@ -36,5 +36,46 @@
       "mission-control-github/mods",
       "NOTICE.md"
     ]
+  },
+  "git-graph": {
+    "url": "https://github.com/rabeeh-ta/herdr-git-graph.git",
+    "revision": "285dc20788e5e0a0d4383d758bfff80e9286f738",
+    "license": "MIT",
+    "paths": [
+      "LICENSE",
+      "mods/git-graph"
+    ],
+    "mods": "mods"
+  },
+  "ci-dash": {
+    "url": "https://github.com/cybertron288/herdr-mods.git",
+    "revision": "34e7c3348e954fd0a1147b846898db8c3e37e526",
+    "license": "MIT",
+    "paths": [
+      "LICENSE",
+      "ci-dash/mods/ci-dash",
+      "THIRD_PARTY_NOTICES.md"
+    ],
+    "mods": "ci-dash/mods"
+  },
+  "pipelines": {
+    "url": "https://github.com/Applelo/herdr-pipelines.git",
+    "revision": "c1c09808be6982413695fa24c65f688d3e49dcbc",
+    "license": "MIT",
+    "paths": [
+      "LICENSE",
+      "mods/pipelines"
+    ],
+    "mods": "mods"
+  },
+  "monitor": {
+    "url": "https://github.com/busyelves/monitor.git",
+    "revision": "fe244c3f06c77ec7dbeb8943b6ba51561fd313db",
+    "license": "MIT",
+    "paths": [
+      "LICENSE",
+      "mods/monitor"
+    ],
+    "mods": "mods"
   }
 }

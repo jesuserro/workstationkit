@@ -1,0 +1,141 @@
+--- a/mods/monitor/main.js
++++ b/mods/monitor/main.js
+@@ -1,35 +1,10 @@
+-// Monitor: the time and the battery, then this Mac's CPU, memory and GPU, in one sidebar block,
+-// so the window can run without the menu bar. macOS only (iostat, vm_stat, sysctl, pmset, ioreg). CPU is busy time over one second (iostat), coloured by the load
+-// per core (green under 0.7, yellow under 1, red from 1: work queueing), the load shown against the
+-// core count (cores and installed memory on hover); memory is used as
+-// Activity Monitor counts it: app (anonymous less purgeable) + wired + compressed (vm_stat),
+-// of the installed total. The memory bar is the pressure, as Activity Monitor's graph: its length
+-// is 100 less the kernel's free percentage (kern.memorystatus_level), its colour the kernel's
+-// pressure level (1 normal green, 2 warning yellow, 4 critical red); used, cached and swap on
+-// hover. GPU: ioreg's busy % and the memory it holds (unified with RAM). The battery is pmset's. Refreshes every 3 s; the clock every second.
+-import { View, div, svg } from "gpui-kit";
++// CPU and memory for the registered WSL Core, sampled from Linux procfs.
++import { View, div } from "gpui-kit";
+ import { v_flex, h_flex } from "gpui-base";
+-import { exec, theme } from "herdr";
++import { readTextFile, theme } from "herdr";
+ import { side } from "./side.js";
+
+-const SCRIPT = `iostat -n0 -c 2 -w 1 | tail -1; sysctl -n hw.memsize; vm_stat; pmset -g batt; echo "pressure: $(sysctl -n kern.memorystatus_vm_pressure_level) $(sysctl -n kern.memorystatus_level)"; echo "swap: $(sysctl -n vm.swapusage)"; \
+-echo "cores: $(sysctl -n hw.ncpu) $(sysctl -n hw.perflevel0.logicalcpu 2>/dev/null) $(sysctl -n hw.perflevel1.logicalcpu 2>/dev/null)"; \
+-echo "loadavg: $(sysctl -n vm.loadavg)"; \
+-echo "gpu: $(ioreg -r -d 1 -w 0 -c IOAccelerator | grep -o '"Device Utilization %"=[0-9]*\\|"In use system memory"=[0-9]*' | cut -d= -f2 | tr '\\n' ' ')"`;
+ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+-
+-// pmset's battery line: "80%; AC attached; not charging", "54%; discharging; 3:12 remaining".
+-function battery(text) {
+-  const m = /(\d+)%;\s*([^;]+);\s*([^\n]*?)(?:\s+present|$)/m.exec(text);
+-  if (!m) return null;
+-  const pct = Number(m[1]), state = m[2].trim(), rest = m[3].trim();
+-  const left = /(\d+:\d+) remaining/.exec(rest)?.[1];
+-  const charging = state === "charging";
+-  const note = charging ? (left && left !== "0:00" ? `charging · ${left}` : "charging")
+-    : state === "discharging" ? (left ? `${left} left` : "on battery")
+-    : state === "charged" ? "charged" : /not charging/.test(rest) ? "plugged in, held at this level" : state;
+-  return { pct, charging, plugged: state !== "discharging", note };
+-}
+
+ export default class Monitor extends View {
+   init(_props, cx) {
+@@ -45,24 +20,27 @@
+     this.busy = true;
+     cx.spawn(async cx => {
+       try {
+-        const r = await exec("sh", ["-c", SCRIPT]);
+-        const lines = r.stdout.split("\n"), io = lines[0].trim().split(/\s+/).map(Number);
+-        this.cpu = Math.max(0, 100 - io[2]); this.load = io[3];
+-        this.total = Number(lines[1]);
+-        const page = Number(/page size of (\d+)/.exec(r.stdout)?.[1] ?? 16384);
+-        const pages = name => Number(new RegExp(`${name}:\\s+(\\d+)`).exec(r.stdout)?.[1] ?? 0);
+-        this.used = (pages("Anonymous pages") - pages("Pages purgeable") + pages("Pages wired down") + pages("Pages occupied by compressor")) * page;
+-        const co = /cores: (\d+) ?(\d*) ?(\d*)/.exec(r.stdout);
+-        this.cores = co ? Number(co[1]) : null; this.perf = co?.[2] ? Number(co[2]) : null; this.eff = co?.[3] ? Number(co[3]) : null;
+-        this.loads = /loadavg: \{ ([\d.]+) ([\d.]+) ([\d.]+)/.exec(r.stdout)?.slice(1).map(Number) ?? null;
+-        const pr = /pressure: (\d+) (\d+)/.exec(r.stdout);
+-        this.level = pr ? Number(pr[1]) : null; this.pressure = pr ? 100 - Number(pr[2]) : null;
+-        this.cached = (pages("File-backed pages") + pages("Pages purgeable")) * page;
+-        this.swap = /used = ([\d.]+[KMG])/.exec(r.stdout)?.[1] ?? null;
+-        const gp = /gpu: (\d+) (\d+)/.exec(r.stdout);
+-        this.gpu = gp ? Number(gp[1]) : null; this.gpuMem = gp ? Number(gp[2]) : null;
+-        this.battery = battery(r.stdout.slice(r.stdout.indexOf("InternalBattery")));
+-      } catch { this.cpu = null; }
++        const read = (path) => readTextFile(path, { on: @WSL_MACHINE@ });
++        const [stat, meminfo, loadavg] = await Promise.all([
++          read("/proc/stat"), read("/proc/meminfo"), read("/proc/loadavg"),
++        ]);
++        const ticks = stat.split("\n")[0].trim().split(/\s+/).slice(1, 9).map(Number);
++        const total = ticks.reduce((sum, tick) => sum + tick, 0);
++        const idle = ticks[3] + (ticks[4] ?? 0);
++        const elapsed = total - this.ticks?.total;
++        this.cpu = elapsed > 0 ? Math.max(0, Math.min(100, 100 * (1 - (idle - this.ticks.idle) / elapsed))) : null;
++        this.ticks = { total, idle };
++        this.cores = stat.split("\n").filter((line) => /^cpu\d+ /.test(line)).length;
++        this.loads = loadavg.trim().split(/\s+/).slice(0, 3).map(Number);
++        this.load = this.loads[0];
++        const memory = (key) => 1024 * Number(meminfo.match(new RegExp(`^${key}:\\s+(\\d+)`, "m"))?.[1]);
++        this.total = memory("MemTotal");
++        this.used = this.total - memory("MemAvailable");
++        this.pressure = this.total > 0 && this.used >= 0 ? 100 * this.used / this.total : null;
++        this.level = this.pressure >= 90 ? 4 : this.pressure >= 75 ? 2 : 1;
++      } catch {
++        this.cpu = this.pressure = this.used = this.ticks = null;
++      }
+       finally { this.busy = false; cx.notify(); }
+     });
+   }
+@@ -83,16 +61,9 @@
+           .child(div().w(14).text_center().child(rest == null ? "" : "·"))
+           .child(div().w(30).text_right().child(rest ?? ""));
+       })());
+-    // The clock and the battery, as the menu bar would show them.
+-    const now = new Date(), b = this.battery;
++    const now = new Date();
+     const perCore = this.load != null && this.cores ? this.load / this.cores : null;
+     const pad = n => String(n).padStart(2, "0");
+-    const level = (b ? (b.pct <= 20 && !b.plugged ? t.ansi1 : b.charging ? t.done : t.foreground) : t.dim).slice(0, 7);
+-    // The level as a soft fill, the number on top of it.
+-    const cell = div().relative().w(27).h(14).rounded(4).border(1).border_color(t.muted).overflow_hidden()
+-      .child(div().absolute().left(0).top(0).h_full().bg(level + "55").w(`${b ? Math.max(4, b.pct) : 0}%`))
+-      .child(div().absolute().left(0).top(0).size_full().flex().items_center().justify_center()
+-        .text_size(8.5).font_semibold().text_color(b && b.pct <= 20 && !b.plugged ? t.ansi1 : t.foreground).child(b ? String(b.pct) : ""));
+     const top = h_flex().h(22).gap(6).items_center()
+       // The colons blink on the second's own redraw (a native .loop redraws the window at 30 fps:
+       // ~6% of a core); the seconds in the same size, dimmer.
+@@ -103,28 +74,18 @@
+         .child(div().text_color(now.getSeconds() % 2 ? t.dim + "30" : t.dim).child(":"))
+         .child(div().text_color(t.dim).child(pad(now.getSeconds()))))
+       .child(div().text_color(t.dim).child(`${now.getDate()} ${MONTHS[now.getMonth()]}`))
+-      .child(div().flex_1())
+-      // A bolt while plugged in (charging, or held at its limit by macOS); the rest on hover.
+-      .when(Boolean(b), el => el
+-        .child(h_flex().id("battery").gap(4).items_center().tooltip(b.note)
+-          .when(b.plugged, el => el.child(svg("mods/monitor/bolt.svg").size(11).text_color(t.foreground)))
+-          .child(h_flex().items_center().child(cell).child(div().w(2).h(5).rounded_r(1).bg(t.muted)))));
++      .child(div().flex_1());
+     return v_flex().size_full().px(16).pt(6).pb(3).gap(3).justify_center().text_size(10)
+-      .child(top)
++      .child(top.child(div().text_color(t.muted).child("WSL")))
+       .child(row("CPU", this.cpu == null ? 0 : this.cpu / 100,
+         this.cpu == null ? "…" : `${Math.round(this.cpu)}% · ${this.load?.toFixed(1)}`,
+         perCore == null ? undefined : perCore >= 1 ? t.ansi1 : perCore >= 0.7 ? t.ansi3 : t.ansi2,
+-        this.cpu == null ? undefined : `Busy ${Math.round(this.cpu)}% over 1 s · load ${this.loads ? this.loads.map(x => x.toFixed(1)).join(" / ") : this.load} ` +
+-          `(1, 5, 15 min) on ${this.cores ?? "?"} cores${this.perf ? ` (${this.perf} performance + ${this.eff} efficiency)` : ""}`))
++        this.cpu == null ? undefined : `WSL CPU busy ${Math.round(this.cpu)}% between samples · load ${this.loads ? this.loads.map(x => x.toFixed(1)).join(" / ") : this.load} ` +
++          `(1, 5, 15 min) on ${this.cores ?? "?"} cores`))
+       .child(row("RAM", this.pressure == null ? 0 : this.pressure / 100,
+-        this.pressure == null ? "…" : `${this.pressure}% · ${this.used ? gb(this.used) : "?"}`,
++        this.pressure == null ? "…" : `${Math.round(this.pressure)}% · ${this.used ? gb(this.used) : "?"}`,
+         this.level == null ? undefined : this.level >= 4 ? t.ansi1 : this.level >= 2 ? t.ansi3 : t.ansi2,
+-        this.used ? `Pressure ${this.pressure}% (${this.level >= 4 ? "critical" : this.level >= 2 ? "warning" : "normal"}) · ` +
+-          `used ${gb(this.used)} of ${gb(this.total)} GB · cached ${gb(this.cached ?? 0)} GB · swap ${this.swap ?? "0"}` : undefined))
+-      // The GPU: busy % (ioreg's Device Utilization) and the memory it holds, part of the same unified RAM.
+-      .child(row("GPU", this.gpu == null ? 0 : this.gpu / 100,
+-        this.gpu == null ? "…" : `${this.gpu}% · ${this.gpuMem != null ? gb(this.gpuMem) : "?"}`,
+-        this.gpu == null ? undefined : this.gpu >= 90 ? t.ansi1 : this.gpu >= 70 ? t.ansi3 : t.ansi2,
+-        this.gpu == null ? undefined : `GPU busy ${this.gpu}% · holding ${gb(this.gpuMem ?? 0)} GB of the shared (unified) memory`));
++        this.used ? `WSL memory used ${Math.round(this.pressure)}% (${this.level >= 4 ? "critical" : this.level >= 2 ? "warning" : "normal"}) · ` +
++          `used ${gb(this.used)} of ${gb(this.total)} GB` : undefined));
+   }
+ }

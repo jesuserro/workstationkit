@@ -1,0 +1,104 @@
+--- a/ci-dash/mods/ci-dash/gh.js
++++ b/ci-dash/mods/ci-dash/gh.js
+@@ -31,14 +31,18 @@
+ }
+
+ // exec() resolves with a non-zero code instead of rejecting; turn that into an error.
+-// `account`: run as that gh login instead of the active one (exec takes no env, so a shell
+-// sets GH_TOKEN from `gh auth token` for this one call; the token never leaves it).
+-async function gh(args, { cwd, on, account = null, host = "github.com" } = {}) {
++async function gh(args, { cwd, on } = {}) {
++  const [command, subcommand] = args;
++  const method = args.indexOf("--method");
++  const readApi = command === "api"
++    && (method < 0 || args[method + 1] === "GET")
++    && !args.some((arg) => /^(-[fFX]|--(raw-field|field|input|method)=|--(raw-field|field|input)$)/.test(arg));
++  if (!readApi && !["repo:view", "run:view"].includes(`${command}:${subcommand}`)) {
++    throw new GhError("Capacity CI runs are read-only.");
++  }
+   let result;
+   try {
+-    result = account
+-      ? await exec("sh", ["-c", 'GH_TOKEN="$(gh auth token -h "$1" -u "$2")" || exit 4; shift 2; GH_TOKEN="$GH_TOKEN" exec gh "$@"', "gh", host, account, ...args], { cwd, on })
+-      : await exec("gh", args, { cwd, on });
++    result = await exec("gh", args, { cwd, on });
+   } catch (e) {
+     throw new GhError(`Could not start gh: ${e}. Install it from https://cli.github.com and run gh auth login.`);
+   }
+@@ -60,21 +64,6 @@
+   return args;
+ }
+
+-/** The logins gh holds, the active one first: [{ host, login, active }]. */
+-async function accounts(on) {
+-  const r = await exec("gh", ["auth", "status"], { on }).catch(() => null);
+-  const out = [], text = `${r?.stdout ?? ""}\n${r?.stderr ?? ""}`;
+-  let last = null;
+-  for (const line of text.split(/\r?\n/)) {
+-    const m = /Logged in to (\S+) account (\S+)/.exec(line);
+-    if (m) { last = { host: m[1], login: m[2], active: false }; out.push(last); continue; }
+-    if (last && /Active account: true/.test(line)) last.active = true;
+-  }
+-  return out.sort((a, b) => Number(b.active) - Number(a.active));
+-}
+-
+-// Repositories gh's active login can't see (an organization reached by another login)
+-// are tried with each other login; the first that can see it is kept for that repo.
+ const NOT_VISIBLE = /Could not resolve to a Repository|HTTP 404|Not Found/i;
+
+ /** Finds the GitHub repository of a folder with `gh repo view`. */
+@@ -90,9 +79,7 @@
+     return parse(await gh(args, { cwd, on }), null);
+   } catch (first) {
+     if (!NOT_VISIBLE.test(first.message)) throw first;
+-    for (const a of (await accounts(on)).filter((x) => !x.active)) {
+-      try { return parse(await gh(args, { cwd, on, account: a.login, host: a.host }), a.login); } catch (_) {}
+-    }
++
+     throw new GhError(first.message, { status: 404, path: "repo view" });
+   }
+ }
+--- a/ci-dash/mods/ci-dash/main.js
++++ b/ci-dash/mods/ci-dash/main.js
+@@ -84,7 +84,7 @@
+     // answer for another copy. Fall back to props() when the argument is empty.
+     this.props = (given && Object.keys(given).length ? given : props()) || {};
+     const first = this.props.tab;
+-    this.tab = ["runs", "dispatch", "artifacts"].includes(first) ? first : "runs";
++    this.tab = "runs";
+     this.key = null; this.branch = null;
+     this.resolving = false;
+     this.repo = null; this.gh = null; this.root = null; this.error = null;
+@@ -191,7 +191,9 @@
+       else cx.notify(); // keeps "3m ago" and running durations fresh
+       return;
+     }
+-    if (this.tab === "runs" && this.runs.some((r) => !stateOf(r).done)) this.loadRuns(cx, true);
++    if (this.tab === "runs" && (this.runs.some(r => !stateOf(r).done) || Date.now() - (this.lastPoll || 0) >= 30000)) {
++      this.lastPoll = Date.now(); this.loadRuns(cx, true);
++    }
+   }
+
+   // ---- runs --------------------------------------------------------------
+@@ -424,9 +426,7 @@
+           else this.loadRuns(cx);
+         }, t, { disabled: !this.gh })))
+       .child(h_flex().h(40).flex_none().px(10).gap(4).items_center().border_b(1).border_color(t.border)
+-        .child(tab("runs", "Runs", this.runsLoaded ? this.runs.length : null))
+-        .child(tab("dispatch", "Dispatch", this.dsp.loaded ? this.dsp.workflows.length : null))
+-        .child(tab("artifacts", "Artifacts", this.art.loaded ? artifactCount : null)));
++        .child(tab("runs", "Runs", this.runsLoaded ? this.runs.length : null)));
+   }
+
+   message(t, title, detail) {
+@@ -549,9 +549,7 @@
+       .child(h_flex().flex_none().px(12).py(8).gap(8).items_center().border_b(1).border_color(t.border)
+         .child(this.button("back", "‹ Runs", (cx) => { this.detail = null; cx.notify(); }, t))
+         .child(div().flex_1())
+-        .child(this.button("web", "Open", (cx) => this.openWeb(cx), t))
+-        .when(!st.done, (e) => e.child(this.button("cancel", "Cancel", (cx) => this.cancel(cx), t)))
+-        .when(st.done, (e) => e.child(this.button("rerun", "Rerun", (cx) => this.rerun(cx), t, { primary: true }))))
++        .child(this.button("web", "Open", (cx) => this.openWeb(cx), t)))
+       .child(v_flex().id("detail-scroll").flex_1().min_h(0).overflow_y_scrollbar()
+         .child(v_flex().flex_none().px(14).py(12).gap(8)
+           .child(h_flex().gap(10).items_center().child(this.icon(st, t))

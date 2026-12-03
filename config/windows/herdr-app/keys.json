@@ -62,7 +62,9 @@
     "ctrl-shift-f7": "layout.switch:metro",
     "ctrl-shift-f8": "layout.switch:capacity",
     "ctrl-shift-f9": "layout.switch:supervision",
-    "ctrl-shift-f10": "layout.switch:mission-control"
+    "ctrl-shift-f10": "layout.switch:mission-control",
+    "ctrl-shift-f11": "layout.switch:operations-lab",
+    "ctrl-shift-f12": "layout.switch:git-history-lab"
   },
   "terminal": {
     "ctrl-backspace": "send:\u0017",

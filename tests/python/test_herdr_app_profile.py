@@ -215,3 +215,87 @@ def test_adoption_manifest_respects_real_checkout_boundary(personal_app, tmp_pat
     assert not (checkout / "manifest.json").exists()
     (tmp_path / ".git").mkdir()
     profile.preserve(personal_app, tmp_path / "allowed.json", verify=False)
+
+
+def test_expanded_capacity_tracks_dependency_files(personal_app, tmp_path):
+    inventory = json.loads((profile.ASSETS / "capacity-static.json").read_bytes())
+    capacity = personal_app / "layouts/capacity.json"
+    capacity.write_bytes((profile.ASSETS / "layouts/capacity.json").read_bytes())
+    for name, sources in inventory["capacity"].items():
+        folder = personal_app / "mods" / name
+        for source in sources:
+            asset = folder / source
+            asset.parent.mkdir(parents=True, exist_ok=True)
+            asset.write_text('{"place":"none"}' if source == "mod.json" else "synthetic static asset")
+
+    manifest = tmp_path / "adoption.json"
+    profile.preserve(personal_app, manifest, verify=False)
+    (personal_app / "mods/monitor/system.js").write_text("changed dependency")
+    with pytest.raises(ValueError, match="static assets or App root changed"):
+        profile.preserve(personal_app, manifest, verify=True)
+
+
+def test_private_restore_verifies_before_writing(personal_app, tmp_path):
+    snapshot = tmp_path / "snapshot"
+    snapshot.mkdir(mode=0o700)
+    source = snapshot / "app"
+    personal_app.rename(source)
+    (source / "settings.json").write_text('{"appearance":"dark"}')
+    for name in (*profile.CAPACITY_LABS, "timeline-lab"):
+        (source / f"layouts/{name}.json").write_text("{}")
+    timeline = source / "mods/timeline-lab"
+    timeline.mkdir()
+    for name in ("agent-name.js", "main.js", "mod.json", "prompts.py", "timeline.svg"):
+        (timeline / name).write_text("{}")
+    (source / "shared.json").unlink()
+    (source / "shared.json").write_text("synthetic runtime state")
+    hashes = {p.relative_to(source).as_posix(): profile.digest(p.read_bytes())
+              for p in source.rglob("*") if not p.is_symlink() and p.is_file()}
+    manifest = snapshot / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "layout": "capacity", "static_sha256": hashes}))
+    manifest.chmod(0o600)
+    app, backup = tmp_path / "destination", tmp_path / "backup"
+    app.mkdir()
+    keys = app / "keys.json"
+    keys.write_text("{}")
+
+    profile.restore_capacity(snapshot, app, backup, dry_run=True)
+    assert keys.read_text() == "{}"
+    assert not backup.exists()
+
+    layout = source / "layouts/timeline-lab.json"
+    layout.write_text('{"tampered":true}')
+    with pytest.raises(ValueError, match="Snapshot hash mismatch"):
+        profile.restore_capacity(snapshot, app, backup, dry_run=False)
+    assert keys.read_text() == "{}"
+    assert not backup.exists()
+    layout.write_text("{}")
+
+    layout.unlink()
+    layout.symlink_to(keys)
+    with pytest.raises(ValueError, match="Linked profile path"):
+        profile.restore_capacity(snapshot, app, backup, dry_run=False)
+    assert not backup.exists()
+    layout.unlink()
+    layout.write_text("{}")
+
+    profile.restore_capacity(snapshot, app, backup, dry_run=False)
+    assert keys.read_bytes() == (source / "keys.json").read_bytes()
+    assert not (app / "shared.json").exists()
+    profile.rollback({"app": app}, backup)
+    assert keys.read_text() == "{}"
+    assert not (app / "layouts/capacity.json").exists()
+
+
+def test_approved_capacity_geometry():
+    capacity = json.loads((profile.ASSETS / "layouts/capacity.json").read_bytes())
+    sidebar, work = capacity["children"]
+    assert sidebar["size"] == {"px": 290}
+    assert [node["content"]["mod"] for node in sidebar["children"][1]["children"]] == [
+        "spaces", "agents", "pipelines", "ci-dash",
+    ]
+    assert sidebar["children"][2]["content"]["mod"] == "monitor"
+    sections = {node["id"]: node for node in work["children"]}
+    assert sections["history-graph"]["content"]["mod"] == "git-graph"
+    assert sections["history-graph"]["size"] == {"weight": 1}
+    assert sections["work-body"]["size"] == {"weight": 1}

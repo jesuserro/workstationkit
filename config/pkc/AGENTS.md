@@ -19,6 +19,14 @@ and compare indexed commit to the assigned worktree HEAD. Treat stale or
 incomplete evidence as unverified, never as LOW risk. Do not auto-refresh or
 create competing indexes; use project policy and human authority.
 
+For Jesús's personal WSK profiles, keep implementation work visible in the
+native Windows Herdr App on the registered WSL Core. Use the existing App
+space and the exact implementation worktree when the operator has made it
+available. An externally launched or already running worker needs independent
+visibility evidence. Report unverified visibility when the operator's App
+cannot be used or the task restricts live changes. Direct Codex remains the
+implementation path. This preference applies to Jesús's personal profiles.
+
 FirstMate/Herdr/Treehouse is **optional, explicit opt-in** for genuinely
 multi-agent or persistent cases. Guardrails 7, 8, and 10 and FirstMate role
 preferences below apply only within that opted-in workflow. Missing PKC
