@@ -1,0 +1,8 @@
+--- a/mission-control-github/mods/mission-control-github/main.js
++++ b/mission-control-github/mods/mission-control-github/main.js
+@@ -2901,4 +2901,3 @@
+       try {
+-        const home = this.io.appHome();
+-        result = await this.io.exec("node", [home + "/mods/mission-control-github/backend.mjs", serialized], { cwd: home });
++        result = await this.io.exec("node", [@WSL_APP_ROOT@ + "/mods/mission-control-github/backend.mjs", serialized], { on: @WSL_MACHINE@ });
+       } catch {

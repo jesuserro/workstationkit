@@ -1,0 +1,17 @@
+--- a/mods/opencode-usage/main.js
++++ b/mods/opencode-usage/main.js
+@@ -14,3 +14,3 @@
+ import { h_flex } from "gpui-base";
+-import { appHome, exec, nextCommand, openOverlay, setShared, theme } from "herdr";
++import { exec, nextCommand, openOverlay, setShared, theme } from "herdr";
+ import {
+@@ -86,3 +86,3 @@
+   helper(source) {
+-    return `${appHome()}/mods/${MOD_DIR}/${source.helper}`;
++    return `${@WSL_APP_ROOT@}/mods/${MOD_DIR}/${source.helper}`;
+   }
+@@ -94,3 +94,3 @@
+       try {
+-        const result = await exec(host, [this.helper(source), "--json"]);
++        const result = await exec(host, [this.helper(source), "--json"], { on: @WSL_MACHINE@ });
+         this.host = host;
