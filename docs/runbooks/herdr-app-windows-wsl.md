@@ -48,12 +48,13 @@ python3 scripts/herdr_app_profile.py verify-adoption \
 
 Adoption leaves the approved assets in place. The owner-only manifest records
 the App path and SHA-256 digests of the four static layouts, keys, settings and
-allowlisted Capacity dependency files. It contains no file contents. The
+allowlisted Capacity dependency files, including Git Graph, CI Dash, Pipelines
+and Monitor helpers, icons and embedded notices. It contains no file contents. The
 manifest covers usage mod entry points, the local Go helpers, static icons, and
 any installed overrides of Capacity's native mod entry points. Other local mods,
 machine registrations, private bindings and runtime files stay in the App's
 ownership. This record detects drift and is specific to the installed path.
-It cannot reconstruct lost files.
+Restoration uses the original private snapshot and its separate manifest.
 
 The command checks required static files and expected compatibility markers
 before creating a manifest. Verification checks the same requirements and
@@ -66,6 +67,42 @@ The preserved Pi chip invokes `pi auth check --provider ID --no-refresh --json`
 for `openai`, `openai-codex`, and `opencode-go`. It reports readiness without
 emitting credentials or generating model output. Adoption does not invoke
 those commands or run any of the mods.
+
+## Restore the approved private Capacity profile
+
+Keep the original snapshot and its manifest in an owner-only WSL directory
+outside Git. Use a snapshot from your own trusted capture. Its manifest verifies
+file integrity and the capture retains machine-specific code and paths. Point
+`HERDR_PROFILE_SNAPSHOT` at the directory containing `manifest.json` and `app/`,
+`HERDR_PROFILE_TARGET` at a separate disposable App home for rehearsal, and
+`HERDR_PROFILE_BACKUP` at a new private WSL directory outside both trees.
+
+```bash
+python3 scripts/herdr_app_profile.py restore-dry-run \
+  --snapshot "$HERDR_PROFILE_SNAPSHOT" --app-root "$HERDR_PROFILE_TARGET" \
+  --backup "$HERDR_PROFILE_BACKUP"
+python3 scripts/herdr_app_profile.py restore \
+  --snapshot "$HERDR_PROFILE_SNAPSHOT" --app-root "$HERDR_PROFILE_TARGET" \
+  --backup "$HERDR_PROFILE_BACKUP"
+python3 scripts/herdr_app_profile.py rollback \
+  --app-root "$HERDR_PROFILE_TARGET" --backup "$HERDR_PROFILE_BACKUP"
+```
+
+Restoration verifies each selected file against the original SHA-256 manifest
+before planning writes. The allowlist covers Capacity, its runtime mod assets,
+the three lab layouts, Timeline Lab assets, the four existing layout files,
+keys and static settings. Other layouts, secondary layout dependencies such
+as Omarchy and Over9k, editor metadata, launcher files, machine registration,
+auth, mod settings, logs, layout state, sessions and caches stay outside
+restoration. A disposable App home needs separately provisioned native Core
+and any secondary layout dependencies. The exact Capacity bits include local
+Usage Bar and Go helpers and use the original machine binding. The public
+profile stages portable WSL bindings from pinned sources instead.
+
+For an operator-authorized restore into an existing App home, close the App
+first. Apply saves previous managed bytes before the first change. Use rollback
+with the same App home and backup after a partial application or to undo a
+successful restore. Keep the private backup outside Git.
 
 ## Clean install, dry-run, apply and rollback
 
@@ -90,8 +127,8 @@ The clean-install profile is a separate baseline. It refuses to overwrite an
 installed Capacity with a Usage Bar slot or a local Go fallback. Existing
 settings outside the static preference schema also stop clean-install apply
 before backup. Dry-run stages exact commits in scratch storage and lists the
-proposed file changes. Use `--sources DIR` to read existing Git clones named `metro`,
-`over9k`, `opencode`, and `mission` under DIR instead of fetching. Local
+proposed file changes. Use `--sources DIR` to read existing Git clones named for the keys in
+`sources.json` under DIR instead of fetching. Local
 working-copy modifications are ignored. Applying writes the backup manifest
 before the first replacement. Existing unrelated mods and files are left in
 place. The profile replaces the managed keys and settings as whole files.
@@ -110,6 +147,8 @@ script travels with the Start menu entry.
 | Ctrl+Shift+F8 | Capacity |
 | Ctrl+Shift+F9 | Supervision |
 | Ctrl+Shift+F10 | Mission Control |
+| Ctrl+Shift+F11 | Operations Lab |
+| Ctrl+Shift+F12 | Git History Lab |
 
 Use Mission Control's GitHub setup on a WSL repository space to bind the
 canonical repository root and registered machine to the intended GitHub owner,
@@ -139,7 +178,14 @@ Capacity, Supervision and Mission Control adapt the native layout from
 
 [The source manifest](../../config/windows/herdr-app/sources.json) pins Metro
 (Apache-2.0), Over9k Sidebar (MIT), OpenCode Go Usage (MIT), and Mission Control
-GitHub (MIT). Staging retrieves the selected trees from those revisions,
+GitHub (MIT), plus Git Graph, CI Dash, Pipelines and Monitor (MIT). Capacity
+uses the approved 290 px rail with Spaces, Agents, Pipelines, CI runs and
+CPU/RAM. Git Graph and the terminal section have weights of 3 and 1.
+The public patches make Git Graph observational, show CI runs through the
+active native `gh` identity, read GitHub pipeline status using the named WSL
+Core, and sample CPU/RAM from that Core's Linux procfs. Pipelines relies on
+native `gh` auth. Operations Lab and Git History Lab use the same staged mods.
+Staging retrieves the selected trees from those revisions,
 retains upstream license and notice files, and applies the
 [profile patches](../../config/windows/herdr-app/patches). Mission Control uses
 a WSL backend and a narrow compatibility patch for GitHub pagination and
@@ -162,5 +208,5 @@ independently managed Omarchy layout.
 This increment was implemented with AI assistance. Fixture checks cover
 source retrieval, rendering, backup and rollback. On an authorized disposable
 Windows/WSL setup, verify the Start menu entry with App initially closed and
-already open, switch all four layouts, verify the two usage panels available in
+already open, switch all six public layouts, verify the two usage panels available in
 that setup, and confirm the GitHub boards point at the intended WSL spaces.

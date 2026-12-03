@@ -15,6 +15,7 @@ import tempfile
 
 ASSETS = Path(__file__).resolve().parents[1] / "config/windows/herdr-app"
 LAYOUTS = ("capacity", "metro", "supervision", "mission-control")
+CAPACITY_LABS = ("operations-lab", "git-history-lab")
 LAUNCHERS = ("Herdr - Capacity.cmd", "Herdr-Capacity.ps1")
 
 
@@ -76,18 +77,20 @@ def render(stage, app_root, machine, local, usage_bar):
         patches = sorted((ASSETS / "patches").glob(f"{key}-*.patch"))
         if patches:
             git("-C", source, "apply", "--", *patches)
-        for file in sorted((source / mods_paths[key]).rglob("*")):
-            if file.is_file():
-                data = file.read_bytes()
-                if file.suffix == ".js":
-                    data = data.replace(b"@WSL_APP_ROOT@", json.dumps(str(app_root)).encode())
-                    data = data.replace(b"@WSL_MACHINE@", json.dumps(machine).encode())
-                payload["mods/" + file.relative_to(source / mods_paths[key]).as_posix()] = data
-        for notice in ("LICENSE", "NOTICE.md"):
+        mods = source / (pin["mods"] if "mods" in pin else mods_paths[key])
+        for file in sorted(mods.rglob("*")):
+            if not file.is_file() or ("mods" in pin and file.name in {".gitignore", "settings.example.json"}):
+                continue
+            data = file.read_bytes()
+            if file.suffix == ".js":
+                data = data.replace(b"@WSL_APP_ROOT@", json.dumps(str(app_root)).encode())
+                data = data.replace(b"@WSL_MACHINE@", json.dumps(machine).encode())
+            payload["mods/" + file.relative_to(mods).as_posix()] = data
+        for notice in ("LICENSE", "NOTICE.md", "THIRD_PARTY_NOTICES.md"):
             if (source / notice).is_file():
                 payload[f"workstationkit-licenses/{key}/{notice}"] = (source / notice).read_bytes()
 
-    for name in LAYOUTS:
+    for name in (*LAYOUTS, *CAPACITY_LABS):
         relative = f"layouts/{name}.json"
         source = stage / "metro" if name == "metro" else ASSETS
         layout = json.loads((source / relative).read_text())
@@ -221,6 +224,7 @@ def layout_mods(value):
 
 
 def approved_capacity(app):
+    inventory = json.loads((ASSETS / "capacity-static.json").read_bytes())
     paths = ["keys.json", "settings.json", *(f"layouts/{name}.json" for name in LAYOUTS)]
     files = {}
 
@@ -242,16 +246,28 @@ def approved_capacity(app):
     if not {"usage-bar", "opencode-usage"} <= layout_dependencies:
         raise ValueError("Capacity must include both approved usage rows.")
     # Only the approved Capacity layout may select mod directories for inspection.
-    native = {"agents", "changes", "files", "pane", "spaces", "tabs",
-              "workspace-chrome", "workspace-status"}
-    if layout_dependencies - native - CAPACITY_USAGE_MODS.keys():
+    native = inventory["native"]
+    new_mods = inventory["capacity"]
+    expanded = bool(layout_dependencies & new_mods.keys())
+    if expanded and not new_mods.keys() <= layout_dependencies:
+        raise ValueError("Capacity must include all four delivery and monitor mods.")
+    if layout_dependencies - native.keys() - CAPACITY_USAGE_MODS.keys() - new_mods.keys():
         raise ValueError("Capacity refers to mods outside the preservation allowlist.")
-    for name in layout_dependencies & native:
+    if expanded:
+        for name in CAPACITY_LABS:
+            relative = f"layouts/{name}.json"
+            if checked_path(app, relative).exists() and not isinstance(json.loads(required(relative)), dict):
+                raise ValueError(f"Expected a JSON object in {relative}")
+    for name in layout_dependencies & native.keys():
         # App-shipped mods can be supplied internally. Fingerprint local overrides.
         if checked_path(app, f"mods/{name}").exists():
-            required(f"mods/{name}/main.js")
-            required(f"mods/{name}/mod.json")
-    for name, sources in CAPACITY_USAGE_MODS.items():
+            sources = native[name] if expanded else ("main.js", "mod.json")
+            for source in sources:
+                relative = f"mods/{name}/{source}"
+                if source in ("main.js", "mod.json") or checked_path(app, relative).exists():
+                    required(relative)
+    embedded = {**CAPACITY_USAGE_MODS, **new_mods} if expanded else CAPACITY_USAGE_MODS
+    for name, sources in embedded.items():
         for source in sources:
             required(f"mods/{name}/{source}")
         metadata = json.loads(required(f"mods/{name}/mod.json"))
@@ -292,6 +308,55 @@ def preserve(app, manifest, verify):
     print(f"Recorded {len(snapshot['sha256'])} static hashes in a private manifest.")
 
 
+def restore_capacity(snapshot, app, backup, dry_run):
+    # The operator supplies a trusted, owner-only snapshot and its original manifest.
+    if snapshot.is_relative_to(app) or app.is_relative_to(snapshot):
+        raise ValueError("Keep the snapshot and destination separate.")
+    if any(backup.is_relative_to(root) or root.is_relative_to(backup) for root in (snapshot, app)):
+        raise ValueError("Keep the backup separate from the snapshot and destination.")
+    for target in (app, backup):
+        if any((parent / ".git").exists() for parent in (target, *target.parents)):
+            raise ValueError("Keep private snapshot files outside Git checkouts.")
+
+    manifest = checked_path(snapshot, "manifest.json")
+    for path in (snapshot, manifest):
+        if path.stat().st_uid != os.getuid() or stat.S_IMODE(path.stat().st_mode) & 0o077:
+            raise ValueError("Expected an owner-only snapshot and manifest.")
+    if not manifest.is_file():
+        raise ValueError("Expected a regular snapshot manifest.")
+    record = json.loads(manifest.read_bytes())
+    if not isinstance(record, dict) or record.get("version") != 1 or record.get("layout") != "capacity":
+        raise ValueError("Expected a version 1 Capacity snapshot manifest.")
+    hashes = record.get("static_sha256")
+    if not isinstance(hashes, dict):
+        raise ValueError("Missing snapshot hashes.")
+
+    source = checked_path(snapshot, "app")
+    paths = set(approved_capacity(source))
+    labs = (*CAPACITY_LABS, "timeline-lab")
+    paths.update(f"layouts/{name}.json" for name in labs)
+    inventory = json.loads((ASSETS / "capacity-static.json").read_bytes())
+    paths.update(f"mods/{name}/{file}" for name, files in inventory["timeline"].items() for file in files)
+    # Detect missing overrides as well as edited ones, even if a whole mod directory was lost.
+    for name, files in inventory["native"].items():
+        paths.update(relative for file in files if (relative := f"mods/{name}/{file}") in hashes)
+
+    payload = {}
+    for relative in sorted(paths):
+        destination = checked_path(app, relative)
+        if destination.exists() and not destination.is_file():
+            raise ValueError(f"Expected a regular destination file: {relative}")
+        path = checked_path(source, relative)
+        if not path.is_file() or path.stat().st_size > 4 * 1024 * 1024:
+            raise ValueError(f"Missing or incompatible snapshot asset: {relative}")
+        content = path.read_bytes()
+        if digest(content) != hashes.get(relative):
+            raise ValueError(f"Snapshot hash mismatch: {relative}")
+        payload["app", relative] = content
+    validate_baseline_settings(payload["app", "settings.json"])
+    apply({"app": app}, backup, payload, dry_run)
+
+
 def require_clean_baseline(app):
     capacity = read(checked_path(app, "layouts/capacity.json"))
     fallback = checked_path(app, "mods/opencode-usage/go-quota.mjs")
@@ -320,9 +385,11 @@ def validate_baseline_settings(settings):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("dry-run", "apply", "rollback", "adopt", "verify-adoption"))
+    parser.add_argument("action", choices=("dry-run", "apply", "rollback", "adopt", "verify-adoption",
+                                           "restore-dry-run", "restore"))
     parser.add_argument("--app-root", required=True, type=Path)
     parser.add_argument("--start-menu", type=Path)
+    parser.add_argument("--snapshot", type=Path, help="Private approved snapshot directory")
     parser.add_argument("--backup", type=Path)
     parser.add_argument("--manifest", type=Path, help="Private hash-only adoption record")
     parser.add_argument("--wsl-machine", help="Exact machine name reported by Herdr App")
@@ -335,6 +402,15 @@ def main():
             if args.manifest is None:
                 parser.error("--manifest is required for adoption.")
             preserve(app, args.manifest, verify=args.action == "verify-adoption")
+            return
+        if args.action in ("restore-dry-run", "restore"):
+            if args.snapshot is None or args.backup is None:
+                parser.error("--snapshot and --backup are required for restoration.")
+            restore_capacity(args.snapshot.resolve(), app, args.backup.resolve(),
+                             dry_run=args.action == "restore-dry-run")
+            return
+        if args.action == "rollback" and args.start_menu is None and args.backup is not None:
+            rollback({"app": app}, args.backup.resolve())
             return
         if args.start_menu is None or args.backup is None:
             parser.error("--start-menu and --backup are required for the clean-install profile.")

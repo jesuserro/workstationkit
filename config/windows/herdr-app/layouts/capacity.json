@@ -20,7 +20,7 @@
       "id": "sidebar",
       "type": "column",
       "size": {
-        "px": 268
+        "px": 290
       },
       "min": 44,
       "max": 480,
@@ -57,14 +57,49 @@
               "id": "agents",
               "type": "block",
               "size": {
-                "weight": 1
+                "px": 90
               },
               "min": 90,
               "content": {
                 "mod": "agents"
               }
+            },
+            {
+              "id": "delivery-pipelines",
+              "type": "block",
+              "size": {
+                "weight": 1
+              },
+              "content": {
+                "mod": "pipelines"
+              },
+              "min": 140
+            },
+            {
+              "id": "ci-runs",
+              "type": "block",
+              "size": {
+                "weight": 2
+              },
+              "content": {
+                "mod": "ci-dash",
+                "props": {
+                  "panel": true
+                }
+              },
+              "min": 160
             }
           ]
+        },
+        {
+          "id": "system-monitor",
+          "type": "block",
+          "size": {
+            "px": 90
+          },
+          "content": {
+            "mod": "monitor"
+          }
         },
         {
           "id": "sidebar-footer",
@@ -116,6 +151,17 @@
           "content": {
             "mod": "opencode-usage"
           }
+        },
+        {
+          "id": "history-graph",
+          "type": "block",
+          "size": {
+            "weight": 3
+          },
+          "content": {
+            "mod": "git-graph"
+          },
+          "min": 220
         },
         {
           "id": "work-body",
@@ -185,7 +231,10 @@
                 }
               ]
             }
-          ]
+          ],
+          "size": {
+            "weight": 1
+          }
         },
         {
           "id": "status",

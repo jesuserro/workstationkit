@@ -1,0 +1,100 @@
+--- a/mods/git-graph/execute.js
++++ b/mods/git-graph/execute.js
+@@ -1,38 +1,4 @@
+-// Action execution is separate from the UI so context checks can be tested
+-// against disposable repositories. exec has Herdr's (program, argv, options) shape.
+-import { READ, commandsFor, gitError } from "./git.js";
+-
+-export async function executeAction(action, values, ctx, exec) {
+-  const git = (args) => exec("git", args, { cwd: ctx.root, on: ctx.on });
+-  const commands = commandsFor(action, values, ctx);
+-  // A dialog/menu describes this snapshot, not whatever HEAD happens to be
+-  // when the user confirms it. Fetch does not operate on the current branch.
+-  if (action.type !== "fetch") {
+-    const head = await git([...READ, "rev-parse", "--verify", "-q", "HEAD"]);
+-    const branch = await git([...READ, "symbolic-ref", "-q", "--short", "HEAD"]);
+-    // Exit 1 means unborn HEAD or detached HEAD, respectively. Other failures
+-    // are not empty states and must not authorize a mutation.
+-    if (![0, 1].includes(head.code) || ![0, 1].includes(branch.code)) {
+-      return { ok: false, message: "Cannot verify the repository state. Close this action and refresh the graph." };
+-    }
+-    const actualHead = head.code === 0 ? head.stdout.trim() : null;
+-    const actualBranch = branch.code === 0 ? branch.stdout.trim() : null;
+-    if (actualHead !== ctx.head || actualBranch !== ctx.current) {
+-      return { ok: false, stale: true, message: "The repository's branch or HEAD changed. Close this action, refresh the graph, and review it again." };
+-    }
+-  }
+-  // Staging everything would mark unresolved conflicts resolved and commit their markers.
+-  if (action.type === "commit" && values.all) {
+-    const unmerged = await git([...READ, "ls-files", "--unmerged"]);
+-    if (unmerged.code !== 0 || unmerged.stdout.trim()) {
+-      return { ok: false, message: "There are unresolved merge conflicts. Resolve them first, or untick \"Stage every change\" to let git decide." };
+-    }
+-  }
+-  // Git has no transaction spanning these commands and other terminals. This
+-  // preflight detects an already changed context; it cannot lock out future edits.
+-  for (const args of commands) {
+-    const result = await git(args);
+-    if (result.code !== 0) return { ok: false, message: gitError(result) };
+-  }
+-  return { ok: true };
++// Capacity shows repository history. Git mutations belong in the repository workflow.
++export async function executeAction() {
++  return { ok: false, message: "Capacity Git Graph is read-only." };
+ }
+--- a/mods/git-graph/graph.js
++++ b/mods/git-graph/graph.js
+@@ -314,6 +314,7 @@
+   // Manygit's fetch: every repository with a remote, 8 at a time, each row
+   // updated as its fetch ends. It goes on in the background if you open a repository.
+   fetchEvery(cx) {
++    return; // observation-only lab
+     const ws = this.workspace;
+     if (!ws || this.fetchAll?.root === ws.root) return;
+     const repos = ws.repos.filter((r) => fetchable(this.statuses.get(r.path))), on = this.on;
+@@ -340,6 +341,7 @@
+   // A row's right-click: its remotes and the machine's agents are read first
+   // (one quick git call), then the menu opens at the pointer.
+   repoMenu(r, cx) {
++    return; // observation-only lab
+     const st = this.statuses.get(r.path), on = this.on, where = on ?? "";
+     cx.spawn(async (cx) => {
+       const [remotes, agents] = await Promise.all([
+@@ -516,6 +518,7 @@
+   }
+
+   checkout(part, cx) {
++    return; // observation-only lab
+     const ctx = this.ctx;
+     if (part.kind === "branch" && part.name !== ctx.current) cx.spawn(async () => { await perform({ type: "checkout", name: part.name }, {}, ctx); });
+     else if (part.kind === "remote") {
+@@ -526,6 +529,7 @@
+   }
+
+   contextMenu(key, e, cx) {
++    return; // observation-only lab
+     const commit = this.commits[this.index.get(key)];
+     if (!commit || !this.ctx) return;
+     if (e.bounds?.height) this.scale = e.bounds.height / this.rowH();
+@@ -682,8 +686,8 @@
+       .when(Boolean(available()), (e) => e.child(h_flex().id("graph-update").tooltip("View graph update").accessibility_label("View graph update").h(24).px(7).gap(5).flex_none().items_center().rounded(6).text_size(11.5)
+         .cursor_pointer().text_color(t.accent).hover((s) => s.bg(t.hover)).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+         .on_click(() => openUpdate()).child(div().size(6).rounded(3).bg(t.accent)).child("Update Graph")))
+-      .when(ready && this.remoteNames?.length > 0, (e) => e.child(this.iconButton("graph-fetch", "fetch", "Fetch from remote", this.fetching ? "Fetching…" : null, false, (_e, cx) => this.fetch(cx), t)))
+-      .when(this.state === "workspace", (e) => {
++      .when(false, (e) => e.child(this.iconButton("graph-fetch", "fetch", "Fetch from remote", this.fetching ? "Fetching…" : null, false, (_e, cx) => this.fetch(cx), t)))
++      .when(false, (e) => {
+         const run = this.fetchAll?.root === ws.root ? this.fetchAll : null;
+         return e.child(this.iconButton("graph-fetch-all", "fetch", "Fetch all repositories", run ? `Fetching ${run.done}/${run.total}…` : "Fetch all", Boolean(run), (_e, cx) => this.fetchEvery(cx), t));
+       })
+--- a/mods/git-graph/update.js
++++ b/mods/git-graph/update.js
+@@ -7,7 +7,7 @@
+ import { props, shared, setShared, closeOverlay, openOverlay, theme, settings } from "herdr";
+
+ export const VERSION = "0.3.3";
+-const CHECK = true;
++const CHECK = false;
+ const REPO = "rabeeh-ta/herdr-git-graph";
+ const DAY = 24 * 60 * 60 * 1000;
+ export const PROMPT = `Update the git-graph mod from github.com/${REPO}`;

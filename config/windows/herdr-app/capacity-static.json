@@ -1,0 +1,175 @@
+{
+  "capacity": {
+    "git-graph": [
+      "act.js",
+      "copy-message.js",
+      "dialog.js",
+      "execute.js",
+      "git.js",
+      "graph.js",
+      "icons/LICENSE-lucide.txt",
+      "icons/back.svg",
+      "icons/branch.svg",
+      "icons/check.svg",
+      "icons/cherry.svg",
+      "icons/cloud.svg",
+      "icons/commit.svg",
+      "icons/copy.svg",
+      "icons/fetch.svg",
+      "icons/folder.svg",
+      "icons/graph.svg",
+      "icons/merge.svg",
+      "icons/plus.svg",
+      "icons/push.svg",
+      "icons/rebase.svg",
+      "icons/refresh.svg",
+      "icons/rename.svg",
+      "icons/reset.svg",
+      "icons/revert.svg",
+      "icons/settings.svg",
+      "icons/stash.svg",
+      "icons/tag.svg",
+      "icons/trash.svg",
+      "lanes.js",
+      "main.js",
+      "menu.js",
+      "mod.json",
+      "repos.js",
+      "settings.js",
+      "update.js"
+    ],
+    "ci-dash": [
+      "branch.svg",
+      "ci.svg",
+      "close.svg",
+      "dispatch.js",
+      "format.js",
+      "gh.js",
+      "info.svg",
+      "main.js",
+      "mod.json",
+      "package.svg",
+      "play.svg",
+      "search.svg",
+      "spinner.svg",
+      "ui.js",
+      "workflow-inputs.js",
+      "yaml.LICENSE",
+      "yaml.js"
+    ],
+    "pipelines": [
+      "bell-off.svg",
+      "bell.svg",
+      "bitbucket.svg",
+      "close.svg",
+      "github.svg",
+      "gitlab.svg",
+      "globe.svg",
+      "key.svg",
+      "main.js",
+      "mod.json",
+      "pipe.svg",
+      "pipeline.svg",
+      "placement.js",
+      "providers.js",
+      "refresh.svg",
+      "spinner.svg"
+    ],
+    "monitor": [
+      "bolt.svg",
+      "main.js",
+      "mod.json",
+      "side.js",
+      "system.js"
+    ]
+  },
+  "native": {
+    "agents": [
+      "main.js",
+      "mod.json"
+    ],
+    "changes": [
+      "changes.svg",
+      "main.js",
+      "mod.json"
+    ],
+    "files": [
+      "chevron-down.svg",
+      "chevron-right.svg",
+      "file.svg",
+      "folder.svg",
+      "main.js",
+      "mod.json"
+    ],
+    "pane": [
+      "close.svg",
+      "main.js",
+      "mod.json",
+      "split-down.svg",
+      "split-right.svg",
+      "unzoom.svg",
+      "zoom.svg"
+    ],
+    "spaces": [
+      "main.js",
+      "mod.json"
+    ],
+    "tabs": [
+      "main.js",
+      "mod.json",
+      "win-close.svg",
+      "win-max.svg",
+      "win-min.svg",
+      "win-restore.svg"
+    ],
+    "workspace-chrome": [
+      "archive.svg",
+      "branch.svg",
+      "check.svg",
+      "chevron-down.svg",
+      "chevron-left.svg",
+      "chevron-right.svg",
+      "circle-check.svg",
+      "clock.svg",
+      "file-text.svg",
+      "files.svg",
+      "folder-plus.svg",
+      "folder.svg",
+      "git-branch.svg",
+      "git-compare.svg",
+      "layers.svg",
+      "main.js",
+      "minus.svg",
+      "mod.json",
+      "monitor.svg",
+      "panel-bottom.svg",
+      "panel-left.svg",
+      "panel-right.svg",
+      "pin-off.svg",
+      "pin.svg",
+      "plus.svg",
+      "search.svg",
+      "server.svg",
+      "settings.svg",
+      "sidebar.svg",
+      "spinner.svg",
+      "square-pen.svg",
+      "square.svg",
+      "terminal.svg",
+      "x.svg"
+    ],
+    "workspace-status": [
+      "main.js",
+      "mod.json"
+    ]
+  },
+  "timeline": {
+    "timeline-lab": [
+      "agent-name.js",
+      "main.js",
+      "mod.json",
+      "prompts.py",
+      "timeline.svg"
+    ]
+  }
+}
