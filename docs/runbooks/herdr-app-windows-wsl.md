@@ -30,7 +30,44 @@ Node.js respectively on the registered WSL machine. The GitHub board also needs
 the operator's native `gh` identity or the upstream-supported credential
 environment reference.
 
-## Dry-run, apply and rollback
+## Adopt an installed personal Capacity profile
+
+Use this path when the App already has the approved Capacity layout, including
+the Codex/Cursor/Pi usage row, the local Go fallback, and separate Claude Code
+and OpenCode Go chips. Keep the existing Start menu launcher. Set
+`HERDR_PROFILE_APP` to the Windows App home as seen in WSL and
+`HERDR_PROFILE_MANIFEST` to a new file under a private WSL directory outside
+Git and the App home. With the App closed so its files are stable, run:
+
+```bash
+python3 scripts/herdr_app_profile.py adopt \
+  --app-root "$HERDR_PROFILE_APP" --manifest "$HERDR_PROFILE_MANIFEST"
+python3 scripts/herdr_app_profile.py verify-adoption \
+  --app-root "$HERDR_PROFILE_APP" --manifest "$HERDR_PROFILE_MANIFEST"
+```
+
+Adoption leaves the approved assets in place. The owner-only manifest records
+the App path and SHA-256 digests of the four static layouts, keys, settings and
+allowlisted Capacity dependency files. It contains no file contents. The
+manifest covers usage mod entry points, the local Go helpers, static icons, and
+any installed overrides of Capacity's native mod entry points. Other local mods,
+machine registrations, private bindings and runtime files stay in the App's
+ownership. This record detects drift and is specific to the installed path.
+It cannot reconstruct lost files.
+
+The command checks required static files and expected compatibility markers
+before creating a manifest. Verification checks the same requirements and
+then compares the saved hashes. The operator owns review and re-adoption under
+a new manifest path after intentional changes. Rollback of adoption is
+retiring the manifest, since adoption changes only that record. Actual App
+rendering and provider readiness require separate operator validation.
+
+The preserved Pi chip invokes `pi auth check --provider ID --no-refresh --json`
+for `openai`, `openai-codex`, and `opencode-go`. It reports readiness without
+emitting credentials or generating model output. Adoption does not invoke
+those commands or run any of the mods.
+
+## Clean install, dry-run, apply and rollback
 
 From the same WSL distro, set `HERDR_PROFILE_APP` to the Windows App home as
 seen in WSL and `HERDR_PROFILE_MENU` to the Windows user's Start menu Programs
@@ -49,8 +86,11 @@ python3 scripts/herdr_app_profile.py apply \
   --wsl-machine "$HERDR_PROFILE_MACHINE" --backup "$HERDR_PROFILE_BACKUP"
 ```
 
-Dry-run stages exact commits in scratch storage and lists the proposed file
-changes. Use `--sources DIR` to read existing Git clones named `metro`,
+The clean-install profile is a separate baseline. It refuses to overwrite an
+installed Capacity with a Usage Bar slot or a local Go fallback. Existing
+settings outside the static preference schema also stop clean-install apply
+before backup. Dry-run stages exact commits in scratch storage and lists the
+proposed file changes. Use `--sources DIR` to read existing Git clones named `metro`,
 `over9k`, `opencode`, and `mission` under DIR instead of fetching. Local
 working-copy modifications are ignored. Applying writes the backup manifest
 before the first replacement. Existing unrelated mods and files are left in

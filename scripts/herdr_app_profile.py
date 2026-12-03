@@ -5,8 +5,10 @@ import argparse
 import hashlib
 import io
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
+import stat
 import subprocess
 import tarfile
 import tempfile
@@ -151,6 +153,8 @@ def apply(roots, backup, payload, dry_run):
         before = read(target)
         if before == after:
             continue
+        if kind == "app" and relative == "settings.json":
+            validate_baseline_settings(before)
         print(f"{'create' if before is None else 'replace'} {kind}/{relative}")
         changes.append((kind, relative, target, before, after))
 
@@ -194,25 +198,155 @@ def rollback(roots, backup):
         write(target, saved)
 
 
+CAPACITY_USAGE_MODS = {
+    "usage-bar": ("main.js", "mod.json", "collect.py", "tokens.svg"),
+    "opencode-usage": (
+        "main.js", "mod.json", "collect.py", "collect_claude.py", "format.js",
+        "go-quota.mjs", "go-providers.mjs", "claude.svg", "gauge.svg", "opencode.svg",
+        "refresh.svg",
+    ),
+    "opencode-usage-detail": ("main.js", "mod.json", "format.js"),
+}
+
+
+def layout_mods(value):
+    if isinstance(value, dict):
+        if isinstance(value.get("mod"), str):
+            yield value["mod"]
+        for item in value.values():
+            yield from layout_mods(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from layout_mods(item)
+
+
+def approved_capacity(app):
+    paths = ["keys.json", "settings.json", *(f"layouts/{name}.json" for name in LAYOUTS)]
+    files = {}
+
+    def required(relative):
+        target = checked_path(app, relative)
+        if not target.is_file() or target.stat().st_size > 4 * 1024 * 1024:
+            raise ValueError(f"Missing or incompatible static asset: {relative}")
+        content = target.read_bytes()
+        if not content:
+            raise ValueError(f"Empty static asset: {relative}")
+        files[relative] = digest(content)
+        return content
+
+    for relative in paths:
+        if not isinstance(json.loads(required(relative)), dict):
+            raise ValueError(f"Expected a JSON object in {relative}")
+    capacity = json.loads(required("layouts/capacity.json"))
+    layout_dependencies = set(layout_mods(capacity))
+    if not {"usage-bar", "opencode-usage"} <= layout_dependencies:
+        raise ValueError("Capacity must include both approved usage rows.")
+    # Only the approved Capacity layout may select mod directories for inspection.
+    native = {"agents", "changes", "files", "pane", "spaces", "tabs",
+              "workspace-chrome", "workspace-status"}
+    if layout_dependencies - native - CAPACITY_USAGE_MODS.keys():
+        raise ValueError("Capacity refers to mods outside the preservation allowlist.")
+    for name in layout_dependencies & native:
+        # App-shipped mods can be supplied internally. Fingerprint local overrides.
+        if checked_path(app, f"mods/{name}").exists():
+            required(f"mods/{name}/main.js")
+            required(f"mods/{name}/mod.json")
+    for name, sources in CAPACITY_USAGE_MODS.items():
+        for source in sources:
+            required(f"mods/{name}/{source}")
+        metadata = json.loads(required(f"mods/{name}/mod.json"))
+        if not isinstance(metadata, dict) or metadata.get("place") != "none":
+            raise ValueError(f"Incompatible embedded mod: {name}")
+
+    usage = required("mods/usage-bar/main.js")
+    opencode = required("mods/opencode-usage/main.js")
+    if not all(marker in usage for marker in (
+        b'"codex"', b'"cursor"', b'"openai"', b'"openai-codex"', b'"opencode-go"',
+        b'"auth"', b'"check"', b'"--no-refresh"', b'"--json"',
+    )) or b'"--credentials"' in usage or b"'--credentials'" in usage:
+        raise ValueError("Usage Bar lacks the approved provider and Pi status markers.")
+    if not all(marker in opencode for marker in (b"go-quota.mjs", b"providerChip", b"collect_claude.py")):
+        raise ValueError("OpenCode Usage lacks the local fallback or separate provider chips.")
+    return files
+
+
+def preserve(app, manifest, verify):
+    path = checked_path(manifest.parent.resolve(), manifest.name)
+    in_checkout = any(
+        (parent / ".git").is_file() or (parent / ".git/HEAD").is_file()
+        for parent in path.parents
+    )
+    if path.is_relative_to(app) or in_checkout:
+        raise ValueError("Keep the private manifest outside the App home and Git checkouts.")
+    snapshot = {"version": 1, "app_root": str(app), "sha256": approved_capacity(app)}
+    if verify:
+        if not path.is_file() or stat.S_IMODE(path.stat().st_mode) & 0o077:
+            raise ValueError("Expected a private manifest readable only by its owner.")
+        saved = json.loads(path.read_bytes())
+        if saved != snapshot:
+            raise ValueError("Preservation verification failed: static assets or App root changed.")
+        print(f"Verified {len(snapshot['sha256'])} static assets.")
+        return
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as stream:
+        stream.write(json_bytes(snapshot))
+    print(f"Recorded {len(snapshot['sha256'])} static hashes in a private manifest.")
+
+
+def require_clean_baseline(app):
+    capacity = read(checked_path(app, "layouts/capacity.json"))
+    fallback = checked_path(app, "mods/opencode-usage/go-quota.mjs")
+    if fallback.exists() or (capacity and "usage-bar" in layout_mods(json.loads(capacity))):
+        raise ValueError("Installed personal Capacity detected. Use adopt and verify-adoption.")
+    validate_baseline_settings(read(checked_path(app, "settings.json")))
+
+
+def validate_baseline_settings(settings):
+    if settings is None:
+        return
+    # Clean-install rollback may save existing settings. Only allow the static
+    # preference schema, including the values of its two nonnumeric settings.
+    values = json.loads(settings)
+    supported = json.loads((ASSETS / "settings.json").read_bytes())
+    if not isinstance(values, dict) or any(
+        key not in supported
+        or (type(value) not in (int, float) if type(supported[key]) is float
+            else type(value) is not type(supported[key]))
+        or (key == "appearance" and value not in ("light", "dark", "system"))
+        or (key == "sounds" and (set(value) - {"enabled"} or type(value.get("enabled")) is not bool))
+        for key, value in values.items()
+    ):
+        raise ValueError("Existing settings are outside the clean-install profile schema.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("dry-run", "apply", "rollback"))
+    parser.add_argument("action", choices=("dry-run", "apply", "rollback", "adopt", "verify-adoption"))
     parser.add_argument("--app-root", required=True, type=Path)
-    parser.add_argument("--start-menu", required=True, type=Path)
-    parser.add_argument("--backup", required=True, type=Path)
+    parser.add_argument("--start-menu", type=Path)
+    parser.add_argument("--backup", type=Path)
+    parser.add_argument("--manifest", type=Path, help="Private hash-only adoption record")
     parser.add_argument("--wsl-machine", help="Exact machine name reported by Herdr App")
     parser.add_argument("--sources", type=Path, help="Local Git clones named by sources.json keys")
     parser.add_argument("--keep-usage-bar", action="store_true", help="Keep slots for a separately supplied Usage Bar")
     args = parser.parse_args()
-    roots = {"app": args.app_root.resolve(), "menu": args.start_menu.resolve()}
-    backup = args.backup.resolve()
+    app = args.app_root.resolve()
     try:
-        app, menu = roots["app"], roots["menu"]
+        if args.action in ("adopt", "verify-adoption"):
+            if args.manifest is None:
+                parser.error("--manifest is required for adoption.")
+            preserve(app, args.manifest, verify=args.action == "verify-adoption")
+            return
+        if args.start_menu is None or args.backup is None:
+            parser.error("--start-menu and --backup are required for the clean-install profile.")
+        menu = args.start_menu.resolve()
+        roots = {"app": app, "menu": menu}
+        backup = args.backup.resolve()
         if app.is_relative_to(menu) or menu.is_relative_to(app):
             raise ValueError("App and Start menu directories must be separate.")
         if args.action == "rollback":
             rollback(roots, backup)
             return
+        require_clean_baseline(app)
         if not args.wsl_machine or not args.wsl_machine.strip() or not re.fullmatch(r"[^\x00-\x1f]{1,128}", args.wsl_machine):
             raise ValueError("Supply the exact Herdr WSL machine name.")
         if args.keep_usage_bar and not checked_path(roots["app"], "mods/usage-bar/mod.json").is_file():
