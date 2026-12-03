@@ -297,5 +297,5 @@ def test_approved_capacity_geometry():
     assert sidebar["children"][2]["content"]["mod"] == "monitor"
     sections = {node["id"]: node for node in work["children"]}
     assert sections["history-graph"]["content"]["mod"] == "git-graph"
-    assert sections["history-graph"]["size"] == {"weight": 3}
+    assert sections["history-graph"]["size"] == {"weight": 1}
     assert sections["work-body"]["size"] == {"weight": 1}

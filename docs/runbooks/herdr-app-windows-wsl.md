@@ -180,7 +180,7 @@ Capacity, Supervision and Mission Control adapt the native layout from
 (Apache-2.0), Over9k Sidebar (MIT), OpenCode Go Usage (MIT), and Mission Control
 GitHub (MIT), plus Git Graph, CI Dash, Pipelines and Monitor (MIT). Capacity
 uses the approved 290 px rail with Spaces, Agents, Pipelines, CI runs and
-CPU/RAM. Git Graph and the terminal section have weights of 3 and 1.
+CPU/RAM. Git Graph and the terminal section share equal weights (50/50).
 The public patches make Git Graph observational, show CI runs through the
 active native `gh` identity, read GitHub pipeline status using the named WSL
 Core, and sample CPU/RAM from that Core's Linux procfs. Pipelines relies on

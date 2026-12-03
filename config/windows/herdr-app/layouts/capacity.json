@@ -156,7 +156,7 @@
           "id": "history-graph",
           "type": "block",
           "size": {
-            "weight": 3
+            "weight": 1
           },
           "content": {
             "mod": "git-graph"
