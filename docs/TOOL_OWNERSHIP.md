@@ -23,6 +23,8 @@ installation pin and compatibility boundary.
 | MCP secret publication | sops-nix | Age identity remains local |
 | Nix installation and minimal OS packages | Host bootstrap | Required before Home Manager can run |
 | WSL/Windows and WinGet | Windows host scripts | Outside Linux user profile |
+| Native Windows Herdr App profile | WorkstationKit Windows host assets | Opt-in Capacity launcher and static profile. App/Core own machine registration and runtime state. [Runbook](runbooks/herdr-app-windows-wsl.md) |
+| Personal agent autonomy | Operator-owned launch commands | Explicit per-launch opt-in that survives Home Manager updates. [Runbook](runbooks/personal-agent-autonomy.md) |
 | Docker Desktop and Azure CLI host integration | Explicit installers | OS/vendor boundary |
 | GitNexus binary installation, MCP configuration | WorkstationKit | Host ownership; Nix does not currently package GitNexus |
 | GitNexus cross-project status/refresh, per-index concurrency and MCP diagnostics | DevXKit | Use `devxkit gitnexus status --all` and explicit `refresh`; Dotfiles mcp-status/mcp-dedupe delegate and fail closed below 1.1.0 |

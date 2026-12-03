@@ -1,0 +1,9 @@
+--- a/mission-control-github/mods/mission-control-github/mod.json
++++ b/mission-control-github/mods/mission-control-github/mod.json
+@@ -1,4 +1,4 @@
+ {
+-  "title": "Mission Control · GitHub",
+-  "place": "right",
++  "title": "Mission Control \u00b7 GitHub",
++  "place": "none",
+   "size": 380,

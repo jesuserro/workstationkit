@@ -1,0 +1,48 @@
+--- a/mission-control-github/mods/mission-control-github/backend.mjs
++++ b/mission-control-github/mods/mission-control-github/backend.mjs
+@@ -689,3 +689,3 @@
+ }
+-var flag = (help, name3) => new RegExp("^\\s*(?:-\\w,\\s*)?--" + name3 + "(?:[ =<]|$)", "m").test(help);
++var flag = (help, name3) => new RegExp("^\\s*(?:-\\w,\\s*)?--" + name3 + "(?:[ =<]|\\[|$)", "m").test(help);
+ async function resolveGithubAuth(input, { env = process.env, signal, timeoutMs = 8e3, ghCommand = "gh" } = {}) {
+@@ -800,2 +800,3 @@
+ }
++function validAfter(value) { return typeof value === "string" && value.length <= 1024 && /^[A-Za-z0-9_+/-]+={0,2}$/.test(value); }
+ function cursorRead(value, scope, now) {
+@@ -809,3 +810,3 @@
+   }
+-  if (!object5(c) || Object.keys(c).sort().join(",") !== "count,issuedAt,page,repositoryId,scanned,scope,seen,v" || c.v !== 1 || c.scope !== hash(trackerScopeKey(scope)) || typeof c.repositoryId !== "string" || !id3(c.repositoryId) || !Number.isInteger(c.page) || c.page < 2 || c.page > MAX_PAGES || !Number.isInteger(c.scanned) || c.scanned < 0 || c.scanned > (c.page - 1) * PAGE_SIZE || !Number.isInteger(c.count) || c.count < 0 || c.count >= 1e3 || c.count > c.scanned || !Number.isFinite(c.issuedAt) || c.issuedAt > now + 5e3 || now - c.issuedAt >= MAX_AGE || !Array.isArray(c.seen) || c.seen.length > c.page - 1 || c.seen.some((v) => !/^[-\w]{43}$/.test(v)) || new Set(c.seen).size !== c.seen.length) fail5("INVALID_SCOPE");
++  if (!object5(c) || !["count,issuedAt,page,repositoryId,scanned,scope,seen,v", "after,count,issuedAt,page,repositoryId,scanned,scope,seen,v"].includes(Object.keys(c).sort().join(",")) || (c.after !== void 0 && !validAfter(c.after)) || c.v !== 1 || c.scope !== hash(trackerScopeKey(scope)) || typeof c.repositoryId !== "string" || !id3(c.repositoryId) || !Number.isInteger(c.page) || c.page < 2 || c.page > MAX_PAGES || !Number.isInteger(c.scanned) || c.scanned < 0 || c.scanned > (c.page - 1) * PAGE_SIZE || !Number.isInteger(c.count) || c.count < 0 || c.count >= 1e3 || c.count > c.scanned || !Number.isFinite(c.issuedAt) || c.issuedAt > now + 5e3 || now - c.issuedAt >= MAX_AGE || !Array.isArray(c.seen) || c.seen.length > c.page - 1 || c.seen.some((v) => !/^[-\w]{43}$/.test(v)) || new Set(c.seen).size !== c.seen.length) fail5("INVALID_SCOPE");
+   return c;
+@@ -836,3 +837,3 @@
+     for (const key of target.searchParams.keys()) {
+-      if (!["page", "state", "per_page", "sort", "direction"].includes(key) || target.searchParams.getAll(key).length !== 1 || key !== "page" && target.searchParams.get(key) !== current.searchParams.get(key)) fail5("INVALID_SCOPE");
++      if (!["page", "state", "per_page", "sort", "direction", "after"].includes(key) || target.searchParams.getAll(key).length !== 1 || key !== "page" && key !== "after" && target.searchParams.get(key) !== current.searchParams.get(key)) fail5("INVALID_SCOPE");
+     }
+@@ -840,3 +841,5 @@
+     if (!/^[1-9][0-9]*$/.test(page || "") || !number(Number(page)) || Number(page) !== Number(current.searchParams.get("page")) + 1) fail5("INVALID_SCOPE");
+-    next = Number(page);
++    const after = target.searchParams.get("after");
++    if (after !== null && (!validAfter(after) || after === current.searchParams.get("after"))) fail5("INVALID_SCOPE");
++    next = { page: Number(page), after };
+   }
+@@ -986,3 +989,3 @@
+     const seen = new Set(previous?.seen || []), identities = /* @__PURE__ */ new Map(), data = [], ids = /* @__PURE__ */ new Set();
+-    let page = previous?.page || 1, count = previous?.count || 0, scanned = previous?.scanned || 0, bytes = 0, truncated = false, cursor, error;
++    let page = previous?.page || 1, after = previous?.after || null, count = previous?.count || 0, scanned = previous?.scanned || 0, bytes = 0, truncated = false, cursor, error;
+     for (let n = 0; n < maxPages; n++, page++) {
+@@ -990,2 +993,3 @@
+       for (const [key, value] of Object.entries({ state: "all", per_page: PAGE_SIZE, sort: "updated", direction: "desc", page })) url.searchParams.set(key, String(value));
++      if (after) url.searchParams.set("after", after);
+       const response = await ctx.call(auth2, url.href), rows = response.status === 204 && response.data === null ? [] : response.data;
+@@ -1033,3 +1037,4 @@
+       if (stopped) break;
+-      if (next === null && rows.length < PAGE_SIZE) break;
++      if (next === null) break;
++      after = next.after;
+       if (page >= MAX_PAGES || count >= 1e3) {
+@@ -1041,3 +1046,3 @@
+         truncated = true;
+-        cursor = cursorWrite({ v: 1, scope: hash(trackerScopeKey(scope)), repositoryId: repo.id, page: page + 1, count, scanned, seen: [...seen], issuedAt: previous?.issuedAt ?? now });
++        cursor = cursorWrite({ v: 1, scope: hash(trackerScopeKey(scope)), repositoryId: repo.id, page: page + 1, ...(after ? { after } : {}), count, scanned, seen: [...seen], issuedAt: previous?.issuedAt ?? now });
+         if (!cursor) error = limits();

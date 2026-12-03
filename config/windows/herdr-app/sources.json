@@ -1,0 +1,40 @@
+{
+  "metro": {
+    "url": "https://github.com/am-on/herdr-metro.git",
+    "revision": "7446704cf21d85f24c41069b6d0082a9d4fe6b9b",
+    "license": "Apache-2.0",
+    "paths": [
+      "LICENSE",
+      "layouts/metro.json",
+      "mods"
+    ]
+  },
+  "over9k": {
+    "url": "https://github.com/herunan/herdr-over9k.git",
+    "revision": "2fde4a48f99b94b7ccbc8240c6504e96e4ed7997",
+    "license": "MIT",
+    "paths": [
+      "LICENSE",
+      "over9k-sidebar/mods"
+    ]
+  },
+  "opencode": {
+    "url": "https://github.com/Abrahamism/herdr-opencode-go-usage.git",
+    "revision": "123f70b84864ad029af6becd8ee26be54a0b1795",
+    "license": "MIT",
+    "paths": [
+      "LICENSE",
+      "mods"
+    ]
+  },
+  "mission": {
+    "url": "https://github.com/CiprianSpiridon/herdr-mission-control.git",
+    "revision": "594284673251bf085d2395b301868147de6e7ca3",
+    "license": "MIT",
+    "paths": [
+      "LICENSE",
+      "mission-control-github/mods",
+      "NOTICE.md"
+    ]
+  }
+}

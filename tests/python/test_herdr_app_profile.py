@@ -1,0 +1,217 @@
+"""Contracts for the opt-in profile, using only synthetic targets."""
+
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[2] / "scripts/herdr_app_profile.py"
+SPEC = importlib.util.spec_from_file_location("herdr_app_profile", SCRIPT)
+assert SPEC and SPEC.loader
+profile = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(profile)
+
+
+@pytest.fixture
+def targets(tmp_path):
+    roots = {"app": tmp_path / "app", "menu": tmp_path / "menu"}
+    roots["app"].mkdir()
+    (roots["app"] / "settings.json").write_bytes(b'{"appearance":"light"}')
+    (roots["app"] / "shared.json").write_bytes(b"unmanaged")
+    return roots, tmp_path / "backup", {
+        ("app", "settings.json"): b'{"appearance":"dark"}',
+        ("menu", "Herdr - Capacity.cmd"): b"launcher",
+    }
+
+
+def test_dry_run_apply_and_retryable_rollback(targets):
+    roots, backup, payload = targets
+    profile.apply(roots, backup, payload, dry_run=True)
+    assert not backup.exists()
+    assert not roots["menu"].exists()
+    assert (roots["app"] / "settings.json").read_bytes() == b'{"appearance":"light"}'
+
+    profile.apply(roots, backup, payload, dry_run=False)
+    for (kind, path), data in payload.items():
+        assert (roots[kind] / path).read_bytes() == data
+
+    profile.rollback(roots, backup)
+    profile.rollback(roots, backup)
+    assert (roots["app"] / "settings.json").read_bytes() == b'{"appearance":"light"}'
+    assert (roots["app"] / "shared.json").read_bytes() == b"unmanaged"
+    assert not (roots["menu"] / "Herdr - Capacity.cmd").exists()
+
+
+def test_rollback_preflights_later_edits(targets):
+    roots, backup, payload = targets
+    profile.apply(roots, backup, payload, dry_run=False)
+    launcher = roots["menu"] / "Herdr - Capacity.cmd"
+    launcher.write_bytes(b"changed by operator")
+    with pytest.raises(ValueError, match="Changed since apply"):
+        profile.rollback(roots, backup)
+    assert (roots["app"] / "settings.json").read_bytes() == b'{"appearance":"dark"}'
+    assert launcher.read_bytes() == b"changed by operator"
+
+
+def test_rejects_symlink_before_writing(targets, tmp_path):
+    roots, backup, payload = targets
+    outside = tmp_path / "other"
+    outside.mkdir()
+    roots["menu"].mkdir()
+    launcher = roots["menu"] / "Herdr - Capacity.cmd"
+    launcher.symlink_to(outside / "launcher")
+    with pytest.raises(ValueError, match="Linked profile path"):
+        profile.apply(roots, backup, payload, dry_run=False)
+    assert not backup.exists()
+    assert not (outside / "launcher").exists()
+
+
+def test_partial_apply_can_be_reversed(targets, monkeypatch):
+    roots, backup, payload = targets
+    write = profile.write
+
+    def fail_launcher(path, data):
+        if path.name == "Herdr - Capacity.cmd":
+            raise OSError("fixture: write failed")
+        write(path, data)
+
+    monkeypatch.setattr(profile, "write", fail_launcher)
+    with pytest.raises(OSError, match="write failed"):
+        profile.apply(roots, backup, payload, dry_run=False)
+    assert (roots["app"] / "settings.json").read_bytes() == b'{"appearance":"dark"}'
+    profile.rollback(roots, backup)
+    assert (roots["app"] / "settings.json").read_bytes() == b'{"appearance":"light"}'
+
+
+def test_source_retrieval_uses_committed_bytes(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", repo], check=True)
+    source = repo / "LICENSE"
+    source.write_text("fixture license")
+    subprocess.run(["git", "-C", repo, "add", "LICENSE"], check=True)
+    subprocess.run([
+        "git", "-C", repo, "-c", "core.hooksPath=/dev/null", "-c", "user.name=Fixture",
+        "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false",
+        "commit", "-qm", "fixture",
+    ], check=True)
+    revision = subprocess.check_output(["git", "-C", repo, "rev-parse", "HEAD"], text=True).strip()
+    source.write_text("dirty override")
+    stage = tmp_path / "stage"
+    profile.retrieve(stage, {"revision": revision, "paths": ["LICENSE"]}, repo)
+    assert (stage / "LICENSE").read_text() == "fixture license"
+
+
+def test_capacity_retains_approved_switch_bindings():
+    keys = json.loads((profile.ASSETS / "keys.json").read_text())["global"]
+    assert [keys[f"ctrl-shift-f{key}"] for key in range(7, 11)] == [
+        f"layout.switch:{name}" for name in ("metro", "capacity", "supervision", "mission-control")
+    ]
+    capacity = json.loads((profile.ASSETS / "layouts/capacity.json").read_text())
+    assert capacity["titlebar"] == "system"
+    work = next(child for child in capacity["children"] if child["id"] == "work")
+    profile.transform_layout(capacity, usage_bar=True)
+    assert any(node.get("content", {}).get("mod") == "usage-bar" for node in work["children"])
+    profile.transform_layout(capacity, usage_bar=False)
+    assert all(node.get("content", {}).get("mod") != "usage-bar" for node in work["children"])
+
+
+@pytest.fixture
+def personal_app(tmp_path):
+    app = tmp_path / "app"
+    (app / "layouts").mkdir(parents=True)
+    layout = {"children": [{"content": {"mod": name}} for name in ("usage-bar", "opencode-usage")]}
+    for name in profile.LAYOUTS:
+        (app / f"layouts/{name}.json").write_text(json.dumps(layout if name == "capacity" else {}))
+    (app / "keys.json").write_text('{"global":{}}')
+    (app / "settings.json").write_text('{"fixture-secret-setting":"example-secret-value"}')
+    for name in ("shared.json", "view.json", "data", "auth", "telemetry", "logs"):
+        # A symlink would cause inspection errors if a generic tree scan followed it.
+        (app / name).symlink_to(tmp_path / "outside")
+    for name, sources in profile.CAPACITY_USAGE_MODS.items():
+        folder = app / "mods" / name
+        folder.mkdir(parents=True)
+        for source in sources:
+            (folder / source).write_text("synthetic static asset")
+        (folder / "mod.json").write_text('{"place":"none"}')
+    (app / "mods/usage-bar/main.js").write_text(
+        '["codex","cursor","openai","openai-codex","opencode-go","auth","check","--no-refresh","--json"]'
+    )
+    (app / "mods/opencode-usage/main.js").write_text("go-quota.mjs providerChip collect_claude.py")
+    return app
+
+
+def test_adoption_is_hash_only_and_detects_drift(personal_app, tmp_path):
+    manifest = tmp_path / "adoption.json"
+    files_before = {path: path.read_bytes() for path in personal_app.rglob("*")
+                    if path.is_file() and not path.is_symlink()}
+    profile.preserve(personal_app, manifest, verify=False)
+    assert manifest.stat().st_mode & 0o777 == 0o600
+    assert b"example-secret-value" not in manifest.read_bytes()
+    record = json.loads(manifest.read_bytes())
+    assert record["sha256"]["settings.json"] == profile.digest(files_before[personal_app / "settings.json"])
+    assert "shared.json" not in record["sha256"]
+    assert files_before == {path: path.read_bytes() for path in files_before}
+    profile.preserve(personal_app, manifest, verify=True)
+    with pytest.raises(FileExistsError):
+        profile.preserve(personal_app, manifest, verify=False)
+
+    (personal_app / "keys.json").write_text('{"global":{"fixture":"changed"}}')
+    with pytest.raises(ValueError, match="static assets or App root changed"):
+        profile.preserve(personal_app, manifest, verify=True)
+
+
+@pytest.mark.parametrize("damage", ["missing helper", "incompatible mod"])
+def test_adoption_refuses_before_writing(personal_app, tmp_path, damage):
+    if damage == "missing helper":
+        (personal_app / "mods/opencode-usage/go-quota.mjs").unlink()
+    else:
+        (personal_app / "mods/usage-bar/main.js").write_text('["--credentials"]')
+    manifest = tmp_path / "adoption.json"
+    with pytest.raises(ValueError, match="go-quota|approved provider"):
+        profile.preserve(personal_app, manifest, verify=False)
+    assert not manifest.exists()
+    with pytest.raises(ValueError, match="Installed personal Capacity"):
+        profile.require_clean_baseline(personal_app)
+
+
+def test_clean_install_refuses_to_save_unrecognized_settings(targets):
+    roots, backup, payload = targets
+    (roots["app"] / "settings.json").write_text('{"secret":"fixture-only"}')
+    with pytest.raises(ValueError, match="outside the clean-install profile schema"):
+        profile.apply(roots, backup, payload, dry_run=False)
+    assert not backup.exists()
+    assert not roots["menu"].exists()
+
+
+@pytest.mark.parametrize(("client", "flags"), [
+    ("codex", ["--ask-for-approval", "never", "--sandbox", "danger-full-access"]),
+    ("claude", ["--permission-mode", "bypassPermissions"]),
+    ("opencode", ["--auto"]),
+])
+def test_named_personal_launch_is_explicit_and_preserves_args(tmp_path, client, flags):
+    launcher = SCRIPT.with_name("agent-personal-autonomy.sh")
+    fake = tmp_path / client
+    fake.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+    fake.chmod(0o700)
+    env = {"PATH": f"{tmp_path}:/usr/bin:/bin"}
+    result = subprocess.run(
+        ["bash", launcher, client, "fixture arg"], env=env, text=True, capture_output=True, check=True,
+    )
+    assert result.stdout.splitlines() == [*flags, "fixture arg"]
+    missing = subprocess.run(["bash", launcher], env=env, capture_output=True)
+    assert missing.returncode == 2
+
+
+def test_adoption_manifest_respects_real_checkout_boundary(personal_app, tmp_path):
+    checkout = tmp_path / "checkout"
+    marker = checkout / ".git"
+    marker.mkdir(parents=True)
+    (marker / "HEAD").write_text("ref: refs/heads/fixture\n")
+    with pytest.raises(ValueError, match="outside the App home and Git checkouts"):
+        profile.preserve(personal_app, checkout / "manifest.json", verify=False)
+    assert not (checkout / "manifest.json").exists()
+    (tmp_path / ".git").mkdir()
+    profile.preserve(personal_app, tmp_path / "allowed.json", verify=False)
