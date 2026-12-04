@@ -183,5 +183,14 @@
       "refresh.svg",
       "spinner.svg"
     ]
+  },
+  "agents-compat": {
+    "wsk-agents": [
+      "main.js",
+      "mod.json",
+      "wsk-fallback.js",
+      "wsk-presence.js",
+      "native_agent_status.py"
+    ]
   }
 }

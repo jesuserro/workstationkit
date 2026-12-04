@@ -423,6 +423,9 @@ test-pkc:
 		"$(CURDIR)/tests/python/test_shell_completion.py" \
 		"$(CURDIR)/tests/python/test_herdr_admin.py" \
 		"$(CURDIR)/tests/python/test_herdr_app_profile.py" \
+		"$(CURDIR)/tests/python/test_herdr_agent_processes_mod.py" \
+		"$(CURDIR)/tests/python/test_herdr_native_agent_hooks.py" \
+		"$(CURDIR)/tests/python/test_herdr_native_agent_status.py" \
 		"$(CURDIR)/tests/python/test_local_ci_monitor.py" \
 		"$(CURDIR)/tests/python/test_local_ci_profile.py" \
 		"$(CURDIR)/tests/python/test_home_mcp_host_selector.py" \

@@ -109,9 +109,10 @@ def add_local_ci(layout):
         raise ValueError("Capacity has no sidebar lists to extend.")
     children = [child for child in lists["children"] if child.get("content", {}).get("mod") != LOCAL_CI]
     names = [child.get("content", {}).get("mod") for child in children]
-    if "agents" not in names or "pipelines" not in names:
+    agent_mods = [name for name in names if name in ("agents", "wsk-agents")]
+    if len(agent_mods) != 1 or "pipelines" not in names:
         raise ValueError("Capacity needs its Agents and Pipelines blocks for Local CI placement.")
-    at = names.index("agents") + 1
+    at = names.index(agent_mods[0]) + 1
     if names[at] != "pipelines":
         raise ValueError("Capacity places something between Agents and Pipelines; resolve before upgrading.")
     lists["children"] = [*children[:at], local_ci_block(), *children[at:]]
@@ -307,7 +308,7 @@ def approved_capacity(app):
     expanded = bool(layout_dependencies & new_mods.keys())
     if expanded and not new_mods.keys() <= layout_dependencies:
         raise ValueError("Capacity must include all four delivery and monitor mods.")
-    optional = inventory.get(LOCAL_CI, {})
+    optional = {**inventory.get(LOCAL_CI, {}), **inventory.get("agents-compat", {})}
     if layout_dependencies - native.keys() - CAPACITY_USAGE_MODS.keys() - new_mods.keys() - optional.keys():
         raise ValueError("Capacity refers to mods outside the preservation allowlist.")
     if expanded:
@@ -439,6 +440,58 @@ def upgrade_local_ci(app, notifier, backup, machine, distro, dry_run):
     apply(roots, backup, payload, dry_run)
 
 
+# Herdr App v0.1.20, upstream defaults/mods/agents/main.js (Apache-2.0).
+# Verify the normalized upstream bytes before applying three bounded edits.
+AGENTS_NATIVE_HASH = "ba9aedf9a3c6f5180800dab7318ee3193bef44a6aa40fe2381df6fd1a6ecba4f"
+AGENTS_MARKER = 'import { initPresence, presenceRows } from "./wsk-presence.js";'
+
+
+def patch_native_agents(original):
+    normalized = original.replace(b"\r\n", b"\n")
+    if digest(normalized) != AGENTS_NATIVE_HASH:
+        raise ValueError("Native Agents source differs from verified Herdr App v0.1.20; refusing patch.")
+    source = normalized.decode()
+    edits = [
+        ('function find(node, id) {', AGENTS_MARKER + '\n\nfunction find(node, id) {'),
+        ('    this.folded = new Set();', '    this.folded = new Set();\n    initPresence(this, cx);'),
+        ('    return v_flex()\n      .size_full()\n      .min_h(0)\n      .bg(t.chrome)',
+         '    const presence = presenceRows(this, t, collapsed);\n'
+         '    rows.push(...presence);\n    return v_flex()\n      .size_full()\n      .min_h(0)\n      .bg(t.chrome)'),
+        ('list.length === 0 && !collapsed', 'rows.length === 0 && !collapsed'),
+    ]
+    for before, after in edits:
+        if source.count(before) != 1:
+            raise ValueError("Unexpected upstream Agents patch anchor.")
+        source = source.replace(before, after)
+    return source.encode()
+
+
+def upgrade_agents(app, backup, machine, dry_run):
+    """Opt-in single Agents list; preserve geometry and all upstream mods."""
+    if not machine or not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", machine):
+        raise ValueError("Supply the exact Herdr WSL machine name.")
+    approved_capacity(app)
+    original = checked_path(app, "mods/agents/main.js").read_bytes()
+    layout = json.loads(checked_path(app, "layouts/capacity.json").read_bytes())
+    blocks = [n for n in iter_nodes(layout) if n.get("id") == "agents"]
+    if len(blocks) != 1 or blocks[0].get("content") != {"mod": "agents"}:
+        raise ValueError("Expected the approved native Agents block; roll back before reapplying.")
+    blocks[0]["content"] = {"mod": "wsk-agents"}
+    folder = ASSETS / "agent-processes"
+    payload = {
+        ("app", "layouts/capacity.json"): json_bytes(layout),
+        ("app", "mods/wsk-agents/main.js"): patch_native_agents(original),
+        ("app", "mods/wsk-agents/mod.json"): b'{"place":"none","title":"Agents"}\n',
+        ("app", "mods/wsk-agents/wsk-fallback.js"): (folder / "fallback.js").read_bytes(),
+        ("app", "mods/wsk-agents/wsk-presence.js"): bind((folder / "presence.js").read_bytes(), app, machine),
+        ("app", "mods/wsk-agents/native_agent_status.py"): (folder / "native_agent_status.py").read_bytes(),
+    }
+    for kind, relative in payload:
+        if relative != "layouts/capacity.json" and checked_path(app, relative).exists():
+            raise ValueError("Existing native Agents compatibility asset; refusing overwrite.")
+    apply({"app": app}, backup, payload, dry_run)
+
+
 def require_clean_baseline(app):
     capacity = read(checked_path(app, "layouts/capacity.json"))
     fallback = checked_path(app, "mods/opencode-usage/go-quota.mjs")
@@ -468,7 +521,7 @@ def validate_baseline_settings(settings):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("dry-run", "apply", "rollback", "adopt", "verify-adoption",
-                                           "restore-dry-run", "restore", "local-ci-dry-run", "local-ci-apply"))
+                                           "restore-dry-run", "restore", "local-ci-dry-run", "local-ci-apply", "agents-dry-run", "agents-apply"))
     parser.add_argument("--app-root", required=True, type=Path)
     parser.add_argument("--start-menu", type=Path)
     parser.add_argument("--snapshot", type=Path, help="Private approved snapshot directory")
@@ -499,6 +552,12 @@ def main():
             notifier = args.notifier_dir.resolve() if args.notifier_dir else None
             upgrade_local_ci(app, notifier, args.backup.resolve(), args.wsl_machine.strip(),
                              args.wsl_distro, dry_run=args.action == "local-ci-dry-run")
+            return
+        if args.action in ("agents-dry-run", "agents-apply"):
+            if args.backup is None or not args.wsl_machine:
+                parser.error("--backup and --wsl-machine are required for Agents compatibility.")
+            upgrade_agents(app, args.backup.resolve(), args.wsl_machine.strip(),
+                           dry_run=args.action == "agents-dry-run")
             return
         if args.action == "rollback" and args.start_menu is None and args.backup is not None:
             roots = {"app": app}
