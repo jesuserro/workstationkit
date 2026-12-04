@@ -65,6 +65,17 @@
               }
             },
             {
+              "id": "local-ci",
+              "type": "block",
+              "size": {
+                "weight": 1
+              },
+              "min": 130,
+              "content": {
+                "mod": "local-ci"
+              }
+            },
+            {
               "id": "delivery-pipelines",
               "type": "block",
               "size": {

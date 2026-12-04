@@ -171,6 +171,170 @@ managed file was edited after apply, rollback reports the conflict before
 restoring files. Resolve the conflicting file with the backup in hand before
 retrying. Keep backups private.
 
+## Local CI monitoring and Windows notifications
+
+WorkstationKit owns a read-only **Local CI** panel in Capacity, between Agents and
+Pipelines, and an optional Windows host notifier. [DevXKit
+v1.18.0](https://github.com/jesuserro/devxkit/releases/tag/v1.18.0) owns the evidence: the
+panel and notifier only call `devxkit ci observe --limit 10` and read observation schema
+[v1](https://github.com/jesuserro/devxkit/blob/v1.18.0/src/devxkit/ci/schemas/observation.schema.v1.json)
+or [v2](https://github.com/jesuserro/devxkit/blob/v1.18.0/src/devxkit/ci/schemas/observation.schema.v2.json)
+(see the [observation contract](https://github.com/jesuserro/devxkit/blob/v1.18.0/docs/ci-observability.md)
+and [parallel handoff](https://github.com/jesuserro/devxkit/blob/v1.18.0/docs/runbooks/ci-parallel-handoff.md)).
+Nothing here starts CI, opens receipts or logs, adds an HTML dashboard, or changes another
+repository. The Capacity centre stays 50/50 (Git Graph and terminal) and every other widget
+and the 290 px sidebar are unchanged.
+
+### What it shows
+
+For every Git worktree registered under the repositories of your Herdr spaces (plus
+remembered and configured roots and the repositories in the DevXKit inventory,
+`$DEVXKIT_REPOS_FILE` or `~/.config/devxkit/repos.toml`, read-only; the notifier therefore works
+when Herdr is closed) on the **WSL machine that runs the CI** and owns the
+evidence, as the same user: project, branch, short SHA, stable worktree identity, mode
+(full, selective or composite) and execution (sequential or parallel), state, wall elapsed,
+gate-count progress (`passed/total`, never time), **every** concurrently running gate with
+its elapsed time, dependency, resource and slot waits, limits, wall time versus aggregate
+executed and reused time, up to ten recent runs, and a detail dialog on click.
+
+| State | Meaning |
+|---|---|
+| IDLE | No active run, or the latest run is for another revision than the worktree HEAD (shown as `last: … (other revision)`) |
+| RUNNING / WAITING | A live run with a running gate / only gates waiting on a dependency, resource or slot |
+| PASS | A complete pass. `PASS selective`, `PASS composite` and `COVERED` are never a full-gate PASS |
+| FAIL / TIMEOUT / CANCELLED | Complete run results (`drift` is a FAIL) |
+| INTERRUPTED | The runner is dead or replaced; a live child is still reported |
+| HOLD | DevXKit reports cleanup `unknown`; shown for the worktree with its run reference |
+| UNKNOWN | Evidence unavailable, unsupported schema or an unknown state token |
+
+Unknown values stay unknown. The DAG figure is labelled as a declared dependency-path
+estimate and the observed critical path stays unavailable. A snapshot older than 90 seconds,
+or a failing collector, shows every row as UNKNOWN; a PASS is never inferred or carried over.
+Issue numbers such as `#490` are read from conventional branch names only and are marked
+"not proven" in the dialog; DevXKit v1.18.0 provides no verified issue field, and its `agent`
+field is always null, so the panel says "none recorded". Local acceptance still comes from
+`devxkit ci status` and the configured delivery gates.
+
+### How it works
+
+`mods/local-ci/collect.py` (standard library only) runs on the WSL machine. It lists worktrees
+with `git worktree list`, runs `devxkit ci observe` in each (four at a time, 25 s timeout,
+read-only, `GIT_OPTIONAL_LOCKS=0`), validates and normalizes only allowlisted fields, and
+keeps a four-second snapshot cache shared by the panel and the notifier. Live worktrees are
+re-read on every refresh; idle ones only when the documented evidence directory
+(`<evidence-base>/<worktree_id>`) changes or after three minutes. Output carries no commands,
+environments, logs, receipt or evidence paths, or absolute paths. State lives outside Git
+and the App home, mode 0700/0600, under `${XDG_CONFIG_HOME:-~/.config}/workstationkit/local-ci`
+(`config.json`, `preferences.json`) and `${XDG_STATE_HOME:-~/.local/state}/workstationkit/local-ci`.
+
+```bash
+python3 .../mods/local-ci/collect.py roots add /path/to/any/worktree   # extra roots
+python3 .../mods/local-ci/collect.py prefs show
+```
+
+Use `config.json` for a custom DevXKit evidence base when the runner uses one
+(`{"roots": [{"path": "/abs/repo", "evidence_dir": "/abs/private/ci"}], "evidence_dir": null}`).
+The collector must run as the same user and with the same `XDG_STATE_HOME` as the runner.
+
+### Windows notifications
+
+Herdr's own `notify()` is an in-app toast that exists only while the App is open, so native
+notifications use a small host script, `Herdr-LocalCI-Notifier.ps1` (Windows PowerShell 5.1,
+no dependency, no registry writes). It polls `wsl.exe … collect.py notify` every ten seconds
+and shows what the collector returns. It does not depend on Herdr or any AI agent.
+
+- Events: run start, PASS, FAIL, TIMEOUT, CANCELLED, INTERRUPTED and HOLD (UNKNOWN is off by
+  default). Selective and composite results are labelled "not a full gate".
+- **Persistent dedup:** the collector records every announced `(worktree, run, event)` in
+  its private state, so Windows, WSL or Herdr restarts never repeat a toast. Events are
+  claimed before display (at-most-once): a crash in between drops that toast rather than
+  repeating it.
+- **Baseline suppression:** the first poll (or after unreadable state) records everything
+  silently. Later, a newly discovered run is announced only if it is recent (10 minutes; two
+  minutes for a newly discovered worktree). Preferences that suppress an event also record
+  it, so re-enabling never replays history. More than five events in one poll coalesce.
+- **Preferences** (`collect.py prefs set enabled=true sound=false categories.start=false
+  modes.selective=false`, `prefs mute PROJECT`; the panel bell and detail dialog toggle the
+  same file). **Sound is off by default.**
+- Toasts show project, branch, SHA, gate count, mode, duration, issue number and failing
+  gate IDs only. They never show commands, logs, receipts, environments or paths.
+- **No activation target:** a toast is not clickable and launches nothing. Registering a
+  protocol or COM activator would add a host entry point for little value, so a safe details
+  target is intentionally not supported yet; open the Capacity panel for details.
+- Windows Focus Assist / Do Not Disturb can hide toasts. The script uses the Windows
+  PowerShell notification identity, so toasts are labelled "Windows PowerShell". Each poll
+  runs `wsl.exe`, which starts the distribution if it was stopped.
+- After six consecutive failures it shows one "Local CI monitoring unavailable" toast with
+  a short code and shows nothing else until it recovers.
+
+### Upgrade an installed personal Capacity profile
+
+Use this path for an App already adopted as above. The upgrade edits the installed
+`layouts/capacity.json` in place (one block after Agents) and adds `mods/local-ci/`; settings,
+keys, mod settings, machine bindings, lab layouts and runtime state are not touched. Close
+the App first. `HERDR_PROFILE_MACHINE` is the exact Herdr machine name,
+`HERDR_PROFILE_DISTRO` the WSL distribution (`wsl.exe --list --quiet`), and
+`HERDR_PROFILE_NOTIFIER` an optional Windows directory such as
+`%LOCALAPPDATA%\WorkstationKit\LocalCI` as seen from WSL.
+
+```bash
+python3 scripts/herdr_app_profile.py local-ci-dry-run \
+  --app-root "$HERDR_PROFILE_APP" --backup "$HERDR_PROFILE_BACKUP" \
+  --wsl-machine "$HERDR_PROFILE_MACHINE" --wsl-distro "$HERDR_PROFILE_DISTRO" \
+  --notifier-dir "$HERDR_PROFILE_NOTIFIER"
+python3 scripts/herdr_app_profile.py local-ci-apply \
+  --app-root "$HERDR_PROFILE_APP" --backup "$HERDR_PROFILE_BACKUP" \
+  --wsl-machine "$HERDR_PROFILE_MACHINE" --wsl-distro "$HERDR_PROFILE_DISTRO" \
+  --notifier-dir "$HERDR_PROFILE_NOTIFIER"
+```
+
+Omit `--notifier-dir` to install the panel only. The profile must pass the same checks as
+adoption first. Because the layout changed on purpose, `verify-adoption` against the old
+manifest then reports drift; record a new manifest with `adopt` under a new path. Start
+Herdr and select Capacity (`Ctrl+Shift+F8`).
+
+Roll back with the same backup (add the same `--notifier-dir` if it was used). Rollback
+restores the layout, removes the files the upgrade created and refuses if any was edited
+afterwards:
+
+```bash
+python3 scripts/herdr_app_profile.py rollback --app-root "$HERDR_PROFILE_APP" \
+  --backup "$HERDR_PROFILE_BACKUP" --notifier-dir "$HERDR_PROFILE_NOTIFIER"
+```
+
+The clean-install `dry-run` and `apply` actions ship the same mod and layout and accept the
+same optional `--notifier-dir` and `--wsl-distro`.
+
+### Start the notifier and accept it on the native desktop
+
+The upgrade never starts anything. As the operator, in Windows PowerShell:
+
+```powershell
+$dir = "$env:LOCALAPPDATA\WorkstationKit\LocalCI"
+& "$dir\Herdr-LocalCI-Notifier.ps1" -TestToast   # one labelled synthetic toast, no CI event
+& "$dir\Herdr-LocalCI-Notifier.ps1" -DryRun      # prints what would be announced; claims nothing
+& "$dir\Herdr-LocalCI-Notifier.cmd"              # resident and hidden
+```
+
+Stop a resident notifier with `Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
+Where-Object CommandLine -like '*Herdr-LocalCI-Notifier*' | ForEach-Object { Stop-Process -Id $_.ProcessId }`.
+The scripts run under the host PowerShell execution policy, like the Capacity launcher.
+
+To start it at logon, register a per-user task (remove it with `Unregister-ScheduledTask`):
+
+```powershell
+$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -File `"$dir\Herdr-LocalCI-Notifier.ps1`""
+Register-ScheduledTask -TaskName 'WorkstationKit Local CI Notifier' -Action $action -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME) -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero))
+```
+
+Native acceptance (not covered by automated tests) on the real desktop: Local CI sits between
+Agents and Pipelines with no clipped neighbours at your usual window sizes; Git Graph and the
+terminal are still equal; rows and the detail dialog show a sequential run and a parallel
+run (all running gates, waits, wall versus aggregate); HOLD, selective and UNKNOWN look
+distinct; the bell and dialog toggles persist; `-TestToast` and a real start/terminal
+sequence each raise exactly one toast; restarting Windows, WSL and Herdr repeats none; sound
+stays silent unless enabled; no toast mentions an agent, command, log or path.
+
 ## Source and compatibility
 
 Capacity, Supervision and Mission Control adapt the native layout from

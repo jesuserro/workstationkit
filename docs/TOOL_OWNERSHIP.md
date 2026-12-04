@@ -24,6 +24,7 @@ installation pin and compatibility boundary.
 | Nix installation and minimal OS packages | Host bootstrap | Required before Home Manager can run |
 | WSL/Windows and WinGet | Windows host scripts | Outside Linux user profile |
 | Native Windows Herdr App profile | WorkstationKit Windows host assets | Opt-in Capacity launcher and static profile. App/Core own machine registration and runtime state. [Runbook](runbooks/herdr-app-windows-wsl.md) |
+| Local CI panel and Windows notifier | WorkstationKit presentation of DevXKit evidence | Read-only Capacity panel and opt-in host notifier consuming `devxkit ci observe` (observation v1/v2). DevXKit owns the evidence and gate semantics; WSK owns display, dedup state and toasts. [Runbook](runbooks/herdr-app-windows-wsl.md#local-ci-monitoring-and-windows-notifications) |
 | Personal agent autonomy | Operator-owned launch commands | Explicit per-launch opt-in that survives Home Manager updates. [Runbook](runbooks/personal-agent-autonomy.md) |
 | Docker Desktop and Azure CLI host integration | Explicit installers | OS/vendor boundary |
 | GitNexus binary installation, MCP configuration | WorkstationKit | Host ownership; Nix does not currently package GitNexus |

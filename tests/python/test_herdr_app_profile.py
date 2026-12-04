@@ -221,7 +221,8 @@ def test_expanded_capacity_tracks_dependency_files(personal_app, tmp_path):
     inventory = json.loads((profile.ASSETS / "capacity-static.json").read_bytes())
     capacity = personal_app / "layouts/capacity.json"
     capacity.write_bytes((profile.ASSETS / "layouts/capacity.json").read_bytes())
-    for name, sources in inventory["capacity"].items():
+    # The shipped layout includes Local CI, so its mod files are part of the tracked set too.
+    for name, sources in {**inventory["capacity"], **inventory["local-ci"]}.items():
         folder = personal_app / "mods" / name
         for source in sources:
             asset = folder / source
@@ -292,7 +293,7 @@ def test_approved_capacity_geometry():
     sidebar, work = capacity["children"]
     assert sidebar["size"] == {"px": 290}
     assert [node["content"]["mod"] for node in sidebar["children"][1]["children"]] == [
-        "spaces", "agents", "pipelines", "ci-dash",
+        "spaces", "agents", "local-ci", "pipelines", "ci-dash",
     ]
     assert sidebar["children"][2]["content"]["mod"] == "monitor"
     sections = {node["id"]: node for node in work["children"]}

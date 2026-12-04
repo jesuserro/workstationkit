@@ -171,5 +171,17 @@
       "prompts.py",
       "timeline.svg"
     ]
+  },
+  "local-ci": {
+    "local-ci": [
+      "bell-off.svg",
+      "bell.svg",
+      "close.svg",
+      "collect.py",
+      "main.js",
+      "mod.json",
+      "refresh.svg",
+      "spinner.svg"
+    ]
   }
 }
