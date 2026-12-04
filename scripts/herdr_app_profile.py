@@ -17,6 +17,9 @@ ASSETS = Path(__file__).resolve().parents[1] / "config/windows/herdr-app"
 LAYOUTS = ("capacity", "metro", "supervision", "mission-control")
 CAPACITY_LABS = ("operations-lab", "git-history-lab")
 LAUNCHERS = ("Herdr - Capacity.cmd", "Herdr-Capacity.ps1")
+LOCAL_CI = "local-ci"
+NOTIFIER_FILES = ("Herdr-LocalCI-Notifier.ps1", "Herdr-LocalCI-Notifier.cmd")
+DISTRO = re.compile(r"[A-Za-z0-9._-]{1,64}")
 
 
 def json_bytes(value):
@@ -62,6 +65,59 @@ def transform_layout(node, usage_bar):
             transform_layout(child, usage_bar)
 
 
+def bind(data, app_root, machine):
+    data = data.replace(b"@WSL_APP_ROOT@", json.dumps(str(app_root)).encode())
+    return data.replace(b"@WSL_MACHINE@", json.dumps(machine).encode())
+
+
+def local_ci_inventory():
+    return json.loads((ASSETS / "capacity-static.json").read_bytes())[LOCAL_CI][LOCAL_CI]
+
+
+def local_ci_mod(app_root, machine):
+    """WorkstationKit-owned Local CI mod (read-only panel and collector) for the App."""
+    folder = ASSETS / "mods" / LOCAL_CI
+    return {f"mods/{LOCAL_CI}/{name}": bind((folder / name).read_bytes(), app_root, machine)
+            for name in local_ci_inventory()}
+
+
+def notifier_payload(app_root, distro):
+    """Windows host notifier files and the configuration binding them to the WSL collector."""
+    if not DISTRO.fullmatch(distro):
+        raise ValueError("Supply a plain WSL distribution name for the notifier.")
+    config = {"distro": distro, "collector": f"{app_root}/mods/{LOCAL_CI}/collect.py", "interval_seconds": 10}
+    payload = {name: (ASSETS / "local-ci-notifier" / name).read_bytes() for name in NOTIFIER_FILES}
+    payload["notifier.json"] = json_bytes(config)
+    return payload
+
+
+def local_ci_block():
+    capacity = json.loads((ASSETS / "layouts/capacity.json").read_bytes())
+    return next(node for node in iter_nodes(capacity) if node.get("content", {}).get("mod") == LOCAL_CI)
+
+
+def iter_nodes(node):
+    yield node
+    for child in node.get("children", []):
+        yield from iter_nodes(child)
+
+
+def add_local_ci(layout):
+    """Insert the Local CI block directly after Agents; replace a stale copy. Nothing else changes."""
+    lists = next((node for node in iter_nodes(layout) if node.get("id") == "sidebar-lists"), None)
+    if lists is None:
+        raise ValueError("Capacity has no sidebar lists to extend.")
+    children = [child for child in lists["children"] if child.get("content", {}).get("mod") != LOCAL_CI]
+    names = [child.get("content", {}).get("mod") for child in children]
+    if "agents" not in names or "pipelines" not in names:
+        raise ValueError("Capacity needs its Agents and Pipelines blocks for Local CI placement.")
+    at = names.index("agents") + 1
+    if names[at] != "pipelines":
+        raise ValueError("Capacity places something between Agents and Pipelines; resolve before upgrading.")
+    lists["children"] = [*children[:at], local_ci_block(), *children[at:]]
+    return layout
+
+
 def render(stage, app_root, machine, local, usage_bar):
     pins = json.loads((ASSETS / "sources.json").read_text())
     payload = {}
@@ -83,8 +139,7 @@ def render(stage, app_root, machine, local, usage_bar):
                 continue
             data = file.read_bytes()
             if file.suffix == ".js":
-                data = data.replace(b"@WSL_APP_ROOT@", json.dumps(str(app_root)).encode())
-                data = data.replace(b"@WSL_MACHINE@", json.dumps(machine).encode())
+                data = bind(data, app_root, machine)
             payload["mods/" + file.relative_to(mods).as_posix()] = data
         for notice in ("LICENSE", "NOTICE.md", "THIRD_PARTY_NOTICES.md"):
             if (source / notice).is_file():
@@ -104,6 +159,7 @@ def render(stage, app_root, machine, local, usage_bar):
                 })
         transform_layout(layout, usage_bar)
         payload[relative] = json_bytes(layout)
+    payload.update(local_ci_mod(app_root, machine))
     for name in ("keys.json", "settings.json"):
         payload[name] = (ASSETS / name).read_bytes()
     return payload
@@ -251,7 +307,8 @@ def approved_capacity(app):
     expanded = bool(layout_dependencies & new_mods.keys())
     if expanded and not new_mods.keys() <= layout_dependencies:
         raise ValueError("Capacity must include all four delivery and monitor mods.")
-    if layout_dependencies - native.keys() - CAPACITY_USAGE_MODS.keys() - new_mods.keys():
+    optional = inventory.get(LOCAL_CI, {})
+    if layout_dependencies - native.keys() - CAPACITY_USAGE_MODS.keys() - new_mods.keys() - optional.keys():
         raise ValueError("Capacity refers to mods outside the preservation allowlist.")
     if expanded:
         for name in CAPACITY_LABS:
@@ -267,6 +324,8 @@ def approved_capacity(app):
                 if source in ("main.js", "mod.json") or checked_path(app, relative).exists():
                     required(relative)
     embedded = {**CAPACITY_USAGE_MODS, **new_mods} if expanded else CAPACITY_USAGE_MODS
+    # Local CI is an optional addition: a profile without it stays valid, one with it needs every file.
+    embedded = {**embedded, **{name: files for name, files in optional.items() if name in layout_dependencies}}
     for name, sources in embedded.items():
         for source in sources:
             required(f"mods/{name}/{source}")
@@ -357,6 +416,29 @@ def restore_capacity(snapshot, app, backup, dry_run):
     apply({"app": app}, backup, payload, dry_run)
 
 
+def upgrade_local_ci(app, notifier, backup, machine, distro, dry_run):
+    """Add Local CI to an installed, adopted Capacity profile and keep everything else as it is.
+
+    The installed layout is edited in place (one block after Agents) rather than replaced, so
+    private tweaks, settings, keys, mod settings, machine bindings and runtime state stay
+    untouched. The App must be closed. Roll back with the same backup.
+    """
+    if not machine or not re.fullmatch(r"[^\x00-\x1f]{1,128}", machine):
+        raise ValueError("Supply the exact Herdr WSL machine name.")
+    approved_capacity(app)
+    original = json.loads(checked_path(app, "layouts/capacity.json").read_bytes())
+    upgraded = add_local_ci(json.loads(json.dumps(original)))
+    payload = {} if upgraded == original else {("app", "layouts/capacity.json"): json_bytes(upgraded)}
+    payload.update({("app", name): data for name, data in local_ci_mod(app, machine).items()})
+    roots = {"app": app}
+    if notifier is not None:
+        if notifier.is_relative_to(app) or app.is_relative_to(notifier):
+            raise ValueError("Keep the notifier directory separate from the App home.")
+        roots["notifier"] = notifier
+        payload.update({("notifier", name): data for name, data in notifier_payload(app, distro or machine).items()})
+    apply(roots, backup, payload, dry_run)
+
+
 def require_clean_baseline(app):
     capacity = read(checked_path(app, "layouts/capacity.json"))
     fallback = checked_path(app, "mods/opencode-usage/go-quota.mjs")
@@ -386,13 +468,15 @@ def validate_baseline_settings(settings):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("dry-run", "apply", "rollback", "adopt", "verify-adoption",
-                                           "restore-dry-run", "restore"))
+                                           "restore-dry-run", "restore", "local-ci-dry-run", "local-ci-apply"))
     parser.add_argument("--app-root", required=True, type=Path)
     parser.add_argument("--start-menu", type=Path)
     parser.add_argument("--snapshot", type=Path, help="Private approved snapshot directory")
     parser.add_argument("--backup", type=Path)
     parser.add_argument("--manifest", type=Path, help="Private hash-only adoption record")
     parser.add_argument("--wsl-machine", help="Exact machine name reported by Herdr App")
+    parser.add_argument("--wsl-distro", help="WSL distribution for the Windows notifier (default: the machine name)")
+    parser.add_argument("--notifier-dir", type=Path, help="Optional Windows directory for the Local CI notifier files")
     parser.add_argument("--sources", type=Path, help="Local Git clones named by sources.json keys")
     parser.add_argument("--keep-usage-bar", action="store_true", help="Keep slots for a separately supplied Usage Bar")
     args = parser.parse_args()
@@ -409,13 +493,27 @@ def main():
             restore_capacity(args.snapshot.resolve(), app, args.backup.resolve(),
                              dry_run=args.action == "restore-dry-run")
             return
+        if args.action in ("local-ci-dry-run", "local-ci-apply"):
+            if args.backup is None or not args.wsl_machine:
+                parser.error("--backup and --wsl-machine are required for the Local CI upgrade.")
+            notifier = args.notifier_dir.resolve() if args.notifier_dir else None
+            upgrade_local_ci(app, notifier, args.backup.resolve(), args.wsl_machine.strip(),
+                             args.wsl_distro, dry_run=args.action == "local-ci-dry-run")
+            return
         if args.action == "rollback" and args.start_menu is None and args.backup is not None:
-            rollback({"app": app}, args.backup.resolve())
+            roots = {"app": app}
+            if args.notifier_dir is not None:
+                roots["notifier"] = args.notifier_dir.resolve()
+            rollback(roots, args.backup.resolve())
             return
         if args.start_menu is None or args.backup is None:
             parser.error("--start-menu and --backup are required for the clean-install profile.")
         menu = args.start_menu.resolve()
         roots = {"app": app, "menu": menu}
+        if args.notifier_dir is not None:
+            roots["notifier"] = args.notifier_dir.resolve()
+            if roots["notifier"].is_relative_to(app) or app.is_relative_to(roots["notifier"]):
+                raise ValueError("Keep the notifier directory separate from the App home.")
         backup = args.backup.resolve()
         if app.is_relative_to(menu) or menu.is_relative_to(app):
             raise ValueError("App and Start menu directories must be separate.")
@@ -433,6 +531,9 @@ def main():
             payload = {("app", name): data for name, data in
                        render(Path(temporary), roots["app"], args.wsl_machine, local, args.keep_usage_bar).items()}
             payload.update({("menu", name): (ASSETS / name).read_bytes() for name in LAUNCHERS})
+            if "notifier" in roots:
+                payload.update({("notifier", name): data for name, data in
+                                notifier_payload(roots["app"], args.wsl_distro or args.wsl_machine).items()})
             apply(roots, backup, payload, dry_run=args.action == "dry-run")
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Herdr profile: {error}\n")
