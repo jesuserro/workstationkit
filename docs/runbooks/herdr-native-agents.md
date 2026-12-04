@@ -3,15 +3,12 @@
 WSK #16 adds two independent, opt-in compatibility surfaces for the native
 Windows Herdr App with WSL Core:
 
-1. a separate native `agent-processes` mod that supplements, but never replaces,
-   Herdr's built-in Agents mod; and
+1. a version-pinned extension generated locally from Herdr's built-in Agents mod,
+   adding process-presence rows in the same list; and
 2. an additive Cursor Agent lifecycle hook adapter for terminals where Cursor
    does not report OSC 7501 itself.
 
-The implementation is intentionally not wired into the shared Capacity profile
-while WSK #15 is changing that profile. Apply the small integration steps below
-only after #15 merges. No provider hook, global layout, authentication, IDE, JEC
-or live Core configuration is changed by the source increment.
+The upgrade is explicit and reversible. The installed Capacity layout is never changed. No provider hook or authentication is changed by installing the source increment alone.
 
 ## Evidence and ownership
 
@@ -26,7 +23,7 @@ nor a status-report RPC. Relevant upstream contracts are the
 DevXKit owns portable process discovery and native launch/identity evidence. The
 mod only executes `devxkit agent status --json`; it does not rescan `/proc`,
 inspect raw command lines or environments, read transcripts, or infer activity.
-WSK owns the native supplemental panel and the opt-in host hook files.
+WSK owns the single-list extension and opt-in host hook files.
 
 A sanitized local read-only check of this implementation terminal found both
 `HC_TERMINAL_ID` and `HC_TERMINAL_SOCKET` present, an owned Unix Core socket, a
@@ -111,72 +108,44 @@ therefore still the only WSK hook active in the TUI, while the new adapter needs
 `HC_*` in the native App. Possible existing OSC/native Cursor writers, malformed
 files, symlinks and conflicting WSK paths fail closed.
 
-## Director-only integration after WSK #15 merges
+## Native integration (opt-in)
 
-Do not apply these edits in the #16 worktree while #15 is active. Re-read the
-post-merge files and retain #15's Local CI panel, positions and 50/50 center.
+The approved Capacity geometry and panel order are unchanged. The compatibility upgrade applies
+four bounded edits to the native Agents source from Herdr App v0.1.20,
+[upstream Apache-2.0 source](https://github.com/herdrdev/herdr-app/blob/v0.1.20/defaults/mods/agents/main.js).
+The normalized source SHA-256 must match the pinned upstream hash; otherwise
+it refuses to modify the App. It generates an independent local `wsk-agents`
+mod from the verified installed source because Herdr rewrites its bundled mods
+at startup. No upstream source is vendored in Git. Only the existing Agents
+block changes its mod reference; the original mod remains intact. The same
+Agents list contains read-only `Present · status unknown`
+rows only where native status is missing and DXK confirms a project process or
+an exact terminal association. Unassociated home/provider daemon processes
+are excluded. There is no standalone supplement.
+Native rows and their controls are unchanged.
 
-1. In `scripts/herdr_app_profile.py`, inside `render`, after the pinned-source
-   loop and before layout rendering, stage the new local mod:
+With Herdr closed, use the same private backup/rollback contract as Local CI:
 
-   ```python
-       local_mod = ASSETS / "agent-processes"
-       for file in sorted(local_mod.iterdir()):
-           if not file.is_file():
-               continue
-           data = file.read_bytes()
-           if file.suffix == ".js":
-               data = data.replace(b"@WSL_MACHINE@", json.dumps(machine).encode())
-           payload[f"mods/agent-processes/{file.name}"] = data
-   ```
+```bash
+python3 scripts/herdr_app_profile.py agents-dry-run \
+  --app-root "$HERDR_PROFILE_APP" --backup "$HERDR_AGENTS_BACKUP" --wsl-machine wsl
+python3 scripts/herdr_app_profile.py agents-apply \
+  --app-root "$HERDR_PROFILE_APP" --backup "$HERDR_AGENTS_BACKUP" --wsl-machine wsl
+```
 
-2. In `config/windows/herdr-app/capacity-static.json`, add this entry under
-   `capacity`, so adopt/verify/restore fingerprints the new static assets:
-
-   ```json
-   "agent-processes": [
-     "fallback.js",
-     "main.js",
-     "mod.json",
-     "native_agent_status.py"
-   ]
-   ```
-
-3. Keep the approved Capacity layout unchanged. The native Agents panel is the
-   single default agent list. The process-presence mod is a diagnostic only,
-   default off; do not insert an always-visible sibling or fork the native
-   Agents mod. Use a disposable or explicitly selected optional layout for
-   diagnostics. Preserve the Local CI block, sidebar order and center weights.
-
-4. In `tests/Makefile.tests`, add the three new Python test paths to the
-   explicit `test-pkc` list next to `test_herdr_app_profile.py`, so CI does not
-   silently omit them:
-
-   ```make
-   "$(CURDIR)/tests/python/test_herdr_agent_processes_mod.py" \
-   "$(CURDIR)/tests/python/test_herdr_native_agent_hooks.py" \
-   "$(CURDIR)/tests/python/test_herdr_native_agent_status.py" \
-   ```
-
-   The mod test invokes `tests/js/herdr_native_agents_fallback.test.mjs` with
-   Node's built-in runner; no separate JavaScript dependency or Make target is
-   needed.
-
-5. Run the focused tests and the existing `test_herdr_app_profile.py` contracts,
-   then perform the profile dry-run/apply against the selected disposable or
-   explicitly authorized App home. The existing profile backup/rollback owns
-   the mod files. No layout or provider hook activation is implied by merging
-   the source files alone.
+The original native source stays untouched; the changed layout is backed up. Re-adopt the
+profile under a new manifest path; the new helper assets are included. Roll back
+before reapplying a changed native source or upgrading an unsupported App
+version. No automatic patching of unknown versions.
 
 ## Operator install, upgrade and rollback
 
 These are post-merge operator steps, not actions performed by #16. First apply
-the integrated WSK profile using the existing
-[Windows/WSL profile runbook](herdr-app-windows-wsl.md). Then select the actual
+the explicit Agents upgrade above. Then select the actual
 Cursor hooks file and a **new**, owner-only backup outside Git and the App home:
 
 ```bash
-export HERDR_NATIVE_AGENT_HELPER="$HERDR_PROFILE_APP/mods/agent-processes/native_agent_status.py"
+export HERDR_NATIVE_AGENT_HELPER="$HERDR_PROFILE_APP/mods/wsk-agents/native_agent_status.py"
 export HERDR_CURSOR_HOOK_BACKUP="/private/new/cursor-hook-backup"
 
 python3 scripts/herdr_native_agent_hooks.py plan \
@@ -208,11 +177,11 @@ hook installation first and make a new backup for the new installation.
 
 ## Native acceptance checklist
 
-The source increment does not claim these live acceptance steps:
+For each future App or provider version, verify these live acceptance steps:
 
 1. With hooks absent, verify the built-in Agents rows and controls are unchanged.
-   The supplemental panel shows the current unreported OpenCode and any external
-   Claude/Cursor processes as presence only, without duplicate native rows.
+   The same Agents list shows unreported DXK-confirmed project processes as
+   presence only, without duplicate native rows.
 2. Confirm an external process row has no native action and no terminal label;
    confirm an exact PID+provider+cwd native match has a terminal label but still
    no supplemental control.
@@ -234,3 +203,24 @@ Focused synthetic tests are `test_herdr_native_agent_status.py`,
 `test_herdr_native_agent_hooks.py`, `test_herdr_agent_processes_mod.py`, and
 `tests/js/herdr_native_agents_fallback.test.mjs`. They use no real provider
 session, credentials, model call or live global configuration.
+
+
+## ThinkPad acceptance, 2026-12-04
+
+- DXK 1.19.0 native App launch: real Claude and OpenCode interactive sessions
+  reported native `blocked` and `idle`, respectively, without a model prompt.
+- The installed `cursor-agent` entrypoint opened Grok Build with an auth-blocked
+  native report. No sign-in or provider configuration was changed. A real Cursor
+  lifecycle remains unverified on this version; DXK did not discover that process.
+- A real Claude print-mode process waiting on a pipe, with no model request and
+  no native terminal, was displayed in the same Agents list as `Present · status
+  unknown`. No duplicate or second panel was visible.
+- A synthetic Cursor hook event sequence delivered `working`, `idle`, and `clear`
+  through the actual installed Core PTY. This is transport acceptance, not a
+  claim of a live provider lifecycle.
+- Herdr overwrites bundled mods on restart. The generated custom mod and its
+  hook helper survived a restart; the Local CI block and 50/50 geometry remained.
+  The initial direct patch attempt was rolled back before the durable upgrade.
+- Pi stopped at its workspace trust dialog without an OSC report; no persistent
+  trust or provider configuration was changed. Pi native lifecycle and process
+  discovery remain unverified.

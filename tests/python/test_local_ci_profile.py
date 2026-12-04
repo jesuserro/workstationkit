@@ -354,3 +354,35 @@ def test_command_line_upgrade_and_rollback(installed, tmp_path, capsys, monkeypa
         profile.main()
     assert stopped.value.code == 2  # --wsl-machine is required
     capsys.readouterr()
+
+
+
+def test_agents_upgrade_preserves_geometry_and_native_source_and_rolls_back(installed, tmp_path, monkeypatch):
+    native = installed / "mods/agents"
+    native.mkdir(parents=True)
+    fixture = b'function find(node, id) {\n    this.folded = new Set();\n    return v_flex()\n      .size_full()\n      .min_h(0)\n      .bg(t.chrome)\n      .when(list.length === 0 && !collapsed, fn);\n'
+    (native / "main.js").write_bytes(fixture)
+    (native / "mod.json").write_text('{"place":"none","title":"Agents"}')
+    monkeypatch.setattr(profile, "AGENTS_NATIVE_HASH", hashlib.sha256(fixture).hexdigest())
+    profile.upgrade_local_ci(installed, None, tmp_path / "local-ci", "wsl", None, dry_run=False)
+    before = tree_digest(installed)
+    original_layout = json.loads((installed / "layouts/capacity.json").read_bytes())
+    backup = tmp_path / "agents-backup"
+    profile.upgrade_agents(installed, backup, "wsl", dry_run=True)
+    assert tree_digest(installed) == before
+    profile.upgrade_agents(installed, backup, "wsl", dry_run=False)
+    after = tree_digest(installed)
+    assert {name for name in before if before[name] != after.get(name)} == {"layouts/capacity.json"}
+    layout = json.loads((installed / "layouts/capacity.json").read_bytes())
+    block = next(n for n in nodes(layout) if n["id"] == "agents")
+    assert block["content"] == {"mod": "wsk-agents"}
+    block["content"] = {"mod": "agents"}
+    assert layout == original_layout
+    assert (native / "main.js").read_bytes() == fixture
+    assert profile.add_local_ci(json.loads((installed / "layouts/capacity.json").read_bytes())) == json.loads((installed / "layouts/capacity.json").read_bytes())
+    manifest = tmp_path / "agents-manifest.json"
+    profile.preserve(installed, manifest, verify=False)
+    assert "mods/wsk-agents/native_agent_status.py" in json.loads(manifest.read_text())["sha256"]
+    profile.preserve(installed, manifest, verify=True)
+    profile.rollback({"app": installed}, backup)
+    assert tree_digest(installed) == before
