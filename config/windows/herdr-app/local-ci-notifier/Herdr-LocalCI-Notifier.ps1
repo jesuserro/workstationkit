@@ -29,7 +29,7 @@ Windows displays notifications for this script. Use it for native acceptance.
 #>
 [CmdletBinding()]
 param(
-    [string]$ConfigPath = (Join-Path $PSScriptRoot 'notifier.json'),
+    [string]$ConfigPath,
     [switch]$Once,
     [switch]$DryRun,
     [switch]$TestToast
@@ -134,6 +134,15 @@ if ($TestToast) {
     exit 0
 }
 
+# Resolve defaults in the script body, not the parameter binder (Windows
+# PowerShell 5.1 can leave PSScriptRoot empty while binding from WSL).
+if ([string]::IsNullOrWhiteSpace($ConfigPath)) {
+    $root = $PSScriptRoot
+    if ([string]::IsNullOrWhiteSpace($root)) {
+        $root = Split-Path -Parent $MyInvocation.MyCommand.Path
+    }
+    $ConfigPath = Join-Path $root 'notifier.json'
+}
 $config = Read-Config $ConfigPath
 if ($Once -or $DryRun) {
     Invoke-Poll $config ([bool]$DryRun)

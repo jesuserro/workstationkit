@@ -161,10 +161,13 @@ def test_notifier_script_contract():
     for forbidden in ("activationType", "launch=", "protocol", "Start-Process", "Register-ScheduledTask", "reg add"):
         assert forbidden not in text
     assert "--dry-run" in text and "TestToast" in text
+    assert "[string]$ConfigPath," in text
+    assert text.index("if ($TestToast)") < text.index("$ConfigPath = Join-Path $root")
     assert "Local\\WorkstationKit.HerdrLocalCI.Notifier" in text  # single instance
     assert "Herdr" not in re.sub(r"(?s)<#.*?#>", "", text).replace("Herdr-LocalCI", "").replace("HerdrLocalCI", "")
     cmd = (NOTIFIER / "Herdr-LocalCI-Notifier.cmd").read_text()
     assert "-WindowStyle Hidden" in cmd and "Bypass" not in cmd
+    assert '-ConfigPath "%~dp0notifier.json"' in cmd
 
 
 def test_notifier_script_parses_on_windows_powershell_when_available():
