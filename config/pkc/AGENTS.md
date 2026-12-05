@@ -10,8 +10,7 @@ work; Captain/user instructions may authorize task-specific overrides.
 **ChatGPT Director → Desktop Commander → Codex CLI** is the default, using a
 Codex native managed worktree with one authoritative worker per task. Record
 the exact worktree, branch (or detached HEAD), and HEAD; keep the human main
-checkout and existing Treehouse worktrees untouched. Direct work requires no
-Pi, FirstMate, Herdr, Treehouse, Cursor IDE visibility, or manual PKC setup.
+checkout and existing Treehouse worktrees untouched.
 Keep repository safety, secrets, GitNexus, deterministic tests, and CI gates.
 When the GitNexus MCP is unavailable, use the canonical CLI (`gitnexus query`,
 `context`, `impact`, `detect-changes`) with an explicit registered repository
@@ -19,15 +18,18 @@ and compare indexed commit to the assigned worktree HEAD. Treat stale or
 incomplete evidence as unverified, never as LOW risk. Do not auto-refresh or
 create competing indexes; use project policy and human authority.
 
-For Jesús's personal WSK profiles, keep implementation work visible in the
-native Windows Herdr App on the registered WSL Core. Use the existing App
-space and the exact implementation worktree when the operator has made it
-available. An externally launched or already running worker needs independent
-visibility evidence. Report unverified visibility when the operator's App
-cannot be used or the task restricts live changes. Direct Codex remains the
-implementation path. This preference applies to Jesús's personal profiles.
+For Jesús's personal WSK profiles, every implementer must launch in a verified
+task tab in the existing native Windows Herdr App Capacity space on the
+registered WSL Core. Use DevXKit 1.19 `devxkit herdr native-launch` with the
+exact implementation worktree. Verify machine, space, tab, Core terminal and
+worker checkout before edits. Check native provider status separately, and
+report missing status as unknown. If placement or native status is unverified,
+report HOLD and request explicit operator approval before any headless fallback. Use HOME Desktop Commander WSL
+for Linux development and HOME Desktop Commander Windows for native host work.
+Credential provisioning stays in the operator's local session. Public
+contributors may use their own isolated harness.
 
-FirstMate/Herdr/Treehouse is **optional, explicit opt-in** for genuinely
+Legacy FirstMate/Herdr/Treehouse is **optional, explicit opt-in** for genuinely
 multi-agent or persistent cases. Guardrails 7, 8, and 10 and FirstMate role
 preferences below apply only within that opted-in workflow. Missing PKC
 readiness does not block direct work. Do not introduce new orchestration.

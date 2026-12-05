@@ -14,9 +14,20 @@ See docs/GITNEXUS_OPERATIONAL_POLICY.md for the CLI fallback and local policy.
 
 ## WorkstationKit agent contract
 
-Default implementation path: **ChatGPT Director → Desktop Commander → Codex CLI**, using a Codex native managed worktree and one authoritative worker per task. Direct work requires no Pi, FirstMate, Herdr, Treehouse, Cursor IDE visibility, or manual PKC setup. Keep the human main checkout and existing Treehouse worktrees untouched.
+Use one authoritative writer in an isolated worktree. Record the exact path,
+branch (or detached HEAD), assigned base and observed HEAD. Leave the human
+main checkout and existing Treehouse worktrees untouched.
 
-FirstMate/Herdr/Treehouse is **optional, explicit opt-in** for genuinely multi-agent or persistent work. Its primary, visibility, recovery, and dispatch requirements apply only within that opted-in workflow; do not start it as a prerequisite or fallback for direct work. No new orchestration.
+For Jesús's personal WSK profiles, every implementer **must launch** in a
+verified task tab in the existing native Windows Herdr App Capacity space on
+its registered WSL Core. Use DevXKit 1.19's `devxkit herdr native-launch`.
+Verify placement and provider status independently. A headless fallback
+requires explicit operator approval. Follow the
+[launch procedure](docs/AGENT_WORKFLOW.md#personal-wsk-implementation-launch).
+
+Public contributors may use their own harness in an isolated checkout.
+FirstMate and Treehouse remain explicit opt-ins. The personal native App
+launch uses the existing DevXKit command and requires no new orchestration.
 
 For the operational contract (safety, GitNexus, validation, CI, and Home Manager policy), read [docs/AGENT_WORKFLOW.md](docs/AGENT_WORKFLOW.md). Repo zone map: [docs/AI_REPO_MAP.md](docs/AI_REPO_MAP.md). Personal policy and opt-in PKC guardrails: [config/pkc/AGENTS.md](config/pkc/AGENTS.md). Direct-work and optional PKC procedures: [docs/OPERATIONS_CHEATSHEET.md](docs/OPERATIONS_CHEATSHEET.md).
 

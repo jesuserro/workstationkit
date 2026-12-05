@@ -6,6 +6,10 @@ use it. Home Manager continues to publish base configuration and retains
 ownership of its managed files. Native agent credentials and organization
 policies retain their existing owners.
 
+For implementation on Jesús's personal WSK profiles, use these launch choices
+within the [required native Capacity task tab](../AGENT_WORKFLOW.md#personal-wsk-implementation-launch).
+Personal autonomy is a separate operator choice.
+
 | Installed client checked | Explicit personal launch |
 | --- | --- |
 | Codex CLI 0.170.0 | `codex --ask-for-approval never --sandbox danger-full-access` |

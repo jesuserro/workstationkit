@@ -12,6 +12,12 @@ The upgrade is explicit and reversible. The installed Capacity layout is never c
 
 ## Evidence and ownership
 
+For personal WSK implementation, launch each worker in an existing native
+Capacity space with DevXKit 1.19. Verify task-tab placement on the registered
+Core separately from native provider status. The compatibility supplement
+below reports process presence where applicable. Follow the
+[implementation launch procedure](../AGENT_WORKFLOW.md#personal-wsk-implementation-launch).
+
 The inspected baseline is App 0.1.20, WSL Core 0.1.23 and DevXKit 1.18.0. Core
 0.1.23 documents status as program-supplied OSC 7501 and has neither `hc report`
 nor a status-report RPC. Relevant upstream contracts are the

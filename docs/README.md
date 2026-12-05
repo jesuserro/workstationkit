@@ -10,6 +10,7 @@
 - [DevXKit consumer contract](runbooks/devxkit-consumer.md)
 - [Workstation cutover checklist](WORKSTATION_CUTOVER.md)
 - [Home MCP tunnel runbook](runbooks/home-mcp-tunnel.md)
+- [HOME Desktop Commander Windows runbook](runbooks/home-mcp-tunnel-windows.md)
 - [Windows GitHub CLI shadow](runbooks/windows-gh-shadow.md)
 - [Azure tooling](runbooks/azure-tooling.md)
 - [Operations](OPERATIONS_CHEATSHEET.md)

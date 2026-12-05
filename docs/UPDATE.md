@@ -100,6 +100,18 @@ binaries. Windows `gh.exe` multi-install shadowing is classified separately by
 [docs/runbooks/windows-gh-shadow.md](runbooks/windows-gh-shadow.md)
 and the previous internal record.
 
+## Windows tunnel runtime prerequisites
+
+The operator provisions native PowerShell 7, Node.js LTS with its bundled npm,
+and ripgrep for HOME Desktop Commander Windows. The existing WinGet stage in
+`make maintenance-run` covers the installed WinGet packages. Use
+`make versions` and the maintenance report to review the registered PowerShell
+package and the Windows command versions observed from inventory. npm follows
+Node.js as a bundled runtime. Inventory PATH can differ from Task Scheduler's
+PATH, so verify the staged tunnel separately before an operator restart.
+Follow the [Windows tunnel runbook](runbooks/home-mcp-tunnel-windows.md) when
+an upgrade moves the executable used by the task, such as a new MSIX path.
+
 ## PowerShell MSI/MSIX hold
 
 A PowerShell 7.6 MSI install is pinned: the WinGet candidate 7.7+ is MSIX-only, so

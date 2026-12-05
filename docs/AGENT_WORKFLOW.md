@@ -7,24 +7,54 @@ For the active DevXKit v1.1.0 consumer contract and completed rollout status, fo
 
 Before changing a function, class, or method, run GitNexus upstream impact analysis. Warn before HIGH or CRITICAL edits. If the index is stale, run `make gitnexus-status` and ask before refreshing. Before committing, run GitNexus changed-scope detection. Use the managed CLI when MCP is unavailable; see [shared agent access](GITNEXUS_OPERATIONAL_POLICY.md#shared-agent-access-v1072). Baseline graph evidence is not exact worktree coverage.
 
-## Default implementation: Director → Desktop Commander → Codex CLI
+## Implementation and connector routing
 
-ChatGPT Director delegates through Desktop Commander to Codex CLI in a Codex
-native managed worktree. Record the exact worktree path, branch (or detached
-HEAD), and HEAD in task evidence. Keep one authoritative writer per task;
-preserve the human main checkout and existing Treehouse worktrees.
+Public contributors use one authoritative writer in an isolated checkout
+with their chosen harness. Record the exact worktree, branch or detached
+HEAD, assigned base and observed HEAD. Preserve the human main checkout and
+existing Treehouse worktrees. Run deterministic checks and return the diff
+and evidence for audit before any separately authorized publication.
 
-Direct work requires no Pi, FirstMate, Herdr, Treehouse, Cursor IDE visibility,
-or manual PKC setup. Inspect, implement, run the relevant deterministic checks,
-and return the diff and validation evidence to the Director for audit. Leave
-changes uncommitted when requested; publication and shared-infrastructure
-actions still require task authority. GitHub CI and repository gates still
-apply to subsequent delivery.
+For personal HOME work, route through the connector that owns the target.
 
-FirstMate/Herdr/Treehouse is optional, explicit opt-in for genuinely multi-agent
-or persistent cases. Only that opt-in activates the PKC requirements below;
-missing PKC readiness does not block direct work. Do not add orchestration,
-watchers, or automatic handoff machinery.
+| Connector | Use |
+| --- | --- |
+| [HOME Desktop Commander WSL](runbooks/home-mcp-tunnel.md) | Linux development, WSL worktrees, Git, builds, tests and WSL Core evidence |
+| [HOME Desktop Commander Windows](runbooks/home-mcp-tunnel-windows.md) | Native Windows host checks and operator-authorized host work, including Windows Task Scheduler and Herdr App |
+
+Keep credentials, initial provisioning and rotation in the operator's local
+session. Use fixed verdicts or bounded metadata for evidence. Avoid reading or
+printing credential files, process environments or secret values through either
+connector.
+
+## Personal WSK implementation launch
+
+Every implementer on Jesús's personal WSK profiles must launch inside a
+verified native Windows Herdr App Capacity task tab on the registered WSL Core.
+The Director uses the WSL connector for the implementation workspace and Codex
+CLI as the default worker. Use the existing DevXKit 1.19 native App integration.
+
+1. Verify the installed DevXKit version and `devxkit herdr native-launch --help`.
+   Use the existing repository Capacity space and exact assigned implementation
+   worktree. Dry-run with the App executable, registered machine, space ID,
+   folder, task name, and provider argv as a JSON array.
+2. Apply the same launch with `--apply --core-socket <registered-core-socket>`
+   when authorized. Record the returned machine, space, tab and terminal IDs.
+   Verify the App tab in Capacity and its matching live WSL Core terminal with
+   `devxkit herdr native-observe`. Confirm the worker's own cwd,
+   Git worktree root, Git common dir, branch or detached HEAD, and starting SHA
+   against the assignment before edits.
+3. Check native provider status separately in the terminal record and Agents
+   panel. If the provider has no report, record status as unknown. A DXK
+   process-presence row can support liveness. Task completion depends on the
+   diff and validation evidence. See [native Agents](runbooks/herdr-native-agents.md).
+
+If native placement or native provider status cannot be verified, stop before
+implementation and report HOLD with the missing evidence. Get explicit operator approval for any headless
+fallback. Keep one writer and reuse an already verified task tab for
+continuation. FirstMate, Pi and Treehouse remain available under explicit
+opt-in. Use the existing App layout and launch mechanism without adding
+mods, hooks or orchestration.
 
 Agents must not open Cursor IDE unless the user explicitly requests it.
 Opting into PKC alone does not authorize an IDE launch; this rule takes
@@ -46,8 +76,7 @@ Never activate Home Manager during validation. Mutable auth, caches, agent sessi
 
 ## Optional PKC: FirstMate primary and visibility (fail-closed)
 
-This section applies only after explicit opt-in to FirstMate/Herdr/Treehouse,
-not to the default direct Codex workflow.
+This section applies after explicit opt-in to legacy FirstMate/Herdr/Treehouse.
 
 - Prefer Pi as the visible FirstMate primary when healthy.
 - Recovery alternate: `pkc-fm-cursor dotfiles` (or

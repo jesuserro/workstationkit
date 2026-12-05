@@ -4,17 +4,14 @@ The v1 workstation makes the Kun Chen style PKC stack available reproducibly
 while keeping upstream ownership intact. Wave 3 established the toolchain;
 Wave 6 makes Nix/Home Manager its single user-space owner.
 
-**Implementation default:** ChatGPT Director → Desktop Commander → Codex CLI
-in a Codex native managed worktree. Direct work requires no Pi, FirstMate,
-Herdr, Treehouse, Cursor IDE visibility, or manual PKC setup. Preserve human
-main and existing Treehouse worktrees; keep one authoritative writer per task.
-See [AGENT_WORKFLOW.md](AGENT_WORKFLOW.md) for safety, GitNexus, tests, and CI.
+Public contributors use one isolated checkout and one writer. Jesús's
+personal WSK profiles require a verified native Windows Herdr App Capacity
+task tab through DevXKit 1.19 for every implementer. See the
+[implementation launch contract](AGENT_WORKFLOW.md#personal-wsk-implementation-launch).
 
-FirstMate/Herdr/Treehouse is **optional, explicit opt-in** for genuinely
-multi-agent or persistent cases. Its runtime roles, readiness, primary recovery,
-visibility gates, and manual setup below apply only to that opted-in workflow;
-they are not prerequisites for direct Codex work. Package ownership and pins
-remain unchanged. No new orchestration.
+Legacy FirstMate/Herdr/Treehouse is an explicit opt-in for multi-agent or
+persistent cases. Its runtime roles, readiness, primary recovery and manual
+setup below apply to that workflow.
 
 ### PIN-FROZEN (maintenance policy)
 
