@@ -38,6 +38,14 @@ can be updated independently of the Linux client. Unchanged inputs reuse
 the same release under `%LOCALAPPDATA%\WorkstationKit\HomeMcpTunnelWindows\releases`.
 Installation requires network access to GitHub and npm.
 
+From the reviewed checkout, the synthetic task definition smoke uses the native
+ScheduledTasks constructors and intercepts registration before any live task
+access. Run it in native PowerShell 7.
+
+```powershell
+& .\tests\smoke-home-mcp-tunnel-task-windows.ps1
+```
+
 The smoke uses a bounded loopback dev proxy, a temporary profile, and synthetic
 values. Expect a single `PASS Windows local proxy...` line after MCP discovery,
 a fixture read and a native subprocess environment check.
@@ -90,8 +98,14 @@ a fixture read and a native subprocess environment check.
    ```
 
    Task Scheduler runs it at logon under the current interactive user with
-   limited privileges and retries failures. Start is safe to repeat while it
-   is running. The installed release works independently of the checkout.
+   limited privileges. The logon trigger has a fixed 60-second delay. The
+   task persists StartWhenAvailable, ignores duplicate starts, retries failures
+   three times at one-minute intervals, and can run on battery. An on-demand
+   start runs without the logon delay. The installed release works independently
+   of the checkout. The interactive logon trigger is the startup mechanism for
+   this task. Microsoft documents StartWhenAvailable catch-up for time-based
+   tasks. [Task Scheduler documentation](https://learn.microsoft.com/en-us/windows/win32/taskschd/tasksettings-startwhenavailable).
+
    Wait for readiness and confirm a successful control-plane poll.
 
    ```powershell
@@ -110,29 +124,75 @@ a fixture read and a native subprocess environment check.
 
 ## 3. Restart, upgrade and rollback
 
-For an update, install and smoke the new release first. Record the previous
-scheduled task action and save its release path. Stop the task using
-`Stop-ScheduledTask -TaskName $task` and confirm health has stopped
-responding. Register the new release and start it using the commands above.
-Verify readiness, a control-plane poll and a remote command through the Windows
-connector. Desktop Commander defaults to Windows PowerShell 5.1. The installer
-and scheduled-task launcher themselves run in native PowerShell 7. Explicit
-PowerShell 7 selection in Desktop Commander is not required for this baseline.
+Before switching remotely, arrange an independent native Windows operator
+session or remote desktop path. The Windows connector being switched will lose
+its own connection when the task stops. Leave the existing task running while
+staging the new release and running the local smokes. Save the previous release
+path and exported task XML locally so its exact settings can be restored.
+Keep the XML private because it can contain account names and local paths.
 
-To roll back, stop the task, confirm health has stopped responding, then
-register and start the previous release and repeat the health and connector
-checks. Rollback requires the previous release's recorded PowerShell and Node
-paths to still exist. After a package upgrade that moves either executable,
-stage a release from the current native PowerShell and Node before switching
-the task. Keep the prior paths available if executable-level rollback is
-required.
+```powershell
+$task = 'WorkstationKit HOME MCP Tunnel Windows'
+$state = Join-Path $env:LOCALAPPDATA 'WorkstationKit\HomeMcpTunnelWindows'
+$previousRelease = (Get-ScheduledTask -TaskName $task -TaskPath '\').Actions.WorkingDirectory
+$taskBackup = Join-Path $state 'previous-task.xml'
+Export-ScheduledTask -TaskName $task -TaskPath '\' | Set-Content -LiteralPath $taskBackup
+```
+
+From the independent Windows session, stop the old task with
+`Stop-ScheduledTask -TaskName $task` and confirm port 49188 has stopped
+responding. Register and start the new release. Check the exported task for
+`LogonTrigger/Delay = PT1M`, `Settings/StartWhenAvailable = true`, the current
+interactive user with limited rights, and the pinned PowerShell 7 action.
+Verify readiness and the control-plane poll from Windows, then reconnect
+through the Windows connector and run a remote command. Desktop Commander
+defaults to Windows PowerShell 5.1.
+
+The scheduled PowerShell console may remain visible and stream tunnel INFO.
+Minimize it using the window's minimize control. Closing the window can stop
+the tunnel and interrupt remote access. Use the existing console and
+Task Scheduler history for diagnostics. The tunnel admin UI is available
+locally at `http://127.0.0.1:49188/ui`. Keep its details and log excerpts private.
+
+To roll back, stop the candidate and confirm health is down. Restore the
+saved task definition or register and start the previous release. Run the
+health and connector checks again. To restore the saved definition from the
+same Windows account:
+
+```powershell
+Register-ScheduledTask -TaskName $task -TaskPath '\' -Xml (Get-Content -Raw -LiteralPath $taskBackup) -Force
+Start-ScheduledTask -TaskName $task
+```
+
+Rollback requires the previous release's recorded PowerShell and Node paths
+to still exist. After a package upgrade that moves either executable, stage a
+release from the current native PowerShell and Node before switching. Keep the prior paths available for rollback.
 
 To remove persistence, stop the Windows task and use
 `Unregister-ScheduledTask -TaskName $task -Confirm`. Use the same provisioning
 prompts to rotate the key, then restart the task and verify health before
 revoking the previous key.
 
-## 4. Acceptance record
+## 4. Remote recovery after a Windows restart
+
+1. Have the designated user log on through the independent Windows session.
+   After the logon delay, check the Windows tunnel task, readiness, and
+   control-plane poll. If it is idle, start it on demand and check the
+   PowerShell console and Task Scheduler history if startup fails.
+   Confirm a remote command through the Windows connector before relying on it.
+2. From Windows, list the WSL distributions with `wsl.exe --list --verbose`
+   and start the registered Core distro with `wsl.exe -d <distro> -- /bin/true`.
+   Confirm the WSL tunnel and run a remote command through the WSL connector.
+   Use the [WSL tunnel runbook](home-mcp-tunnel.md) if it needs recovery.
+3. If the work needs containers, open **Docker Desktop** in the Windows
+   session. Wait for its engine to start, then run `docker info` in the
+   intended WSL distro to confirm its integration is back.
+4. Open **Herdr - Capacity** from the Windows Start menu. Select the existing
+   Capacity space on the registered WSL Core and verify the intended terminal
+   and provider status. Follow the [Herdr App runbook](herdr-app-windows-wsl.md)
+   if the App cannot reach the Core.
+
+## 5. Acceptance record
 
 The operator reported Windows x64 local smoke PASS with PowerShell 7.7.0,
 Node.js 26.14.0, npm 11.21.3 and ripgrep 16.0.0. The scheduled task was
@@ -144,9 +204,12 @@ Explicit `pwsh.exe` selection failed on that live release because Desktop
 Commander could not find it on the server PATH.
 
 A candidate change adding the PowerShell 7 directory to the subprocess PATH
-did not pass the explicit shell smoke on this MSIX installation. The known-good
-runtime is retained unchanged; explicit PowerShell 7 selection is deferred.
-An operator must separately verify Windows connector availability with WSL
-stopped, and after a Windows reboot and the designated user's logon. Check
-the task state, control-plane poll and remote command in each case. The task
-runs at logon under the designated Windows account.
+failed the explicit shell smoke on this MSIX installation.
+
+An operator reported that a reboot and designated-user logon with the manually
+adjusted task restored health, readiness, and the control-plane poll. The
+scheduled PowerShell 7 console remained visible and streamed tunnel INFO.
+Silent logon and direct PowerShell 7 selection through Desktop Commander are
+on hold. The v1.0.95 release still needs an operator check of the exported task
+and a reboot acceptance run. Verify Windows connector availability with WSL
+stopped as a separate check.

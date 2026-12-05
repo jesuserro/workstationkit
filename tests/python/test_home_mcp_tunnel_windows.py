@@ -85,3 +85,18 @@ def test_windows_node_lts_contract():
         assert re.match(pattern, f"win32 x64 {version}")
     for value in ("win32 x64 23.1.0", "win32 x64 25.1.0", "linux x64 26.14.0", "win32 arm64 26.14.0"):
         assert not re.match(pattern, value)
+
+
+def test_scheduled_startup_contract():
+    script = (WINDOWS / "Home-McpTunnel.ps1").read_text()
+    registration, runtime = script.split("$start = [Diagnostics.ProcessStartInfo]::new()", 1)
+    assert "New-ScheduledTaskTrigger -AtLogOn -User $identity.Name" in registration
+    assert "$trigger.Delay = 'PT1M'" in registration
+    assert "-StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries" in registration
+    assert "-RestartCount 3" in registration
+    assert "-RestartInterval (New-TimeSpan -Minutes 1)" in registration
+    assert "-ExecutionTimeLimit ([TimeSpan]::Zero)" in registration
+    assert '-NonInteractive -WindowStyle Hidden -File "{0}" -Action Run' in registration
+    assert "New-ScheduledTaskAction -Execute $runtime.powershell" in registration
+    assert runtime.count("'run.lock'") == 1
+    assert runtime.count("ConvertTo-SecureString $credentials.protectedKey") == 1

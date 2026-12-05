@@ -33,9 +33,10 @@ if ($Action -eq 'RegisterTask') {
     $taskAction = New-ScheduledTaskAction -Execute $runtime.powershell -Argument $argument -WorkingDirectory $PSScriptRoot
     $principal = New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType Interactive -RunLevel Limited
     $trigger = New-ScheduledTaskTrigger -AtLogOn -User $identity.Name
+    $trigger.Delay = 'PT1M'
     $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -RestartCount 3 `
         -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) `
-        -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+        -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
     Register-ScheduledTask -TaskName $taskName -TaskPath '\' -Action $taskAction -Principal $principal `
         -Trigger $trigger -Settings $settings -Force
     return
