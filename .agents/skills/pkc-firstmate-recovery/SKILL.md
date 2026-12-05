@@ -9,6 +9,13 @@ Repo-local skill for this Dotfiles workstation only. Not a portable cross-projec
 catalog entry. Never overwrite upstream FirstMate `AGENTS.md` or the human
 checkout's untracked `/home/jesus/dotfiles/.agents/`.
 
+This skill covers opt-in FirstMate primary recovery. On Jesús's personal WSK
+profiles, every implementation worker must launch through DevXKit 1.19
+`devxkit herdr native-launch` in a verified native Windows Herdr App Capacity
+task tab on the registered WSL Core. Verify placement and provider status
+separately. Headless fallback requires explicit operator approval. See the
+[implementation launch procedure](../../../docs/AGENT_WORKFLOW.md#personal-wsk-implementation-launch).
+
 ## Decision tree
 
 ```text

@@ -486,6 +486,8 @@ def test_windows_inventory_powershell_msix_preferred_and_registry_fallback_prese
     assert script.index("if ($package -and $app.Name -eq 'PowerShell') {") < script.index("} elseif ($match) {")
     assert "} elseif ($match) {" in script  # MSI-only hosts still use the registry.
     assert "source='Windows registry'; note=[string]$match.Publisher" in script
+    for tool in ("node.exe", "npm.cmd", "rg.exe"):
+        assert f"'{tool}' @('--version') -ReportMissing" in script
 
 
 def _home_tunnel_fixture(tmp_path):

@@ -1,5 +1,10 @@
 # HOME Desktop Commander WSL (OpenAI Secure MCP Tunnel)
 
+Use this connector for Linux development and WSL worktrees. Route native
+Windows host checks through [HOME Desktop Commander Windows](home-mcp-tunnel-windows.md).
+Provision and rotate credentials in a local operator terminal. Keep secret
+values and credential file contents out of both connectors.
+
 **Home profile only.** A stdio Desktop Commander behind OpenAI's Secure MCP Tunnel gives a
 personal ChatGPT workspace a shell on the home WSL host. Pinned versions live only in
 `config/home-mcp-tunnel/pins.json`. The host the unit may run on is the profile selector

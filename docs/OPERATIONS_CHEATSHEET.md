@@ -2,16 +2,16 @@
 
 ## Default direct implementation
 
-Use **ChatGPT Director → Desktop Commander → Codex CLI** in a Codex native
-managed worktree with one authoritative writer per task. Record the exact
-worktree path, branch (or detached HEAD), and HEAD, implement, validate, and
-return the diff to the Director. Keep human main and existing Treehouse
-worktrees untouched. No Pi, FirstMate, Herdr, Treehouse, Cursor IDE visibility,
-or manual PKC setup is required. See [AGENT_WORKFLOW.md](AGENT_WORKFLOW.md).
+Use one isolated worktree and one writer. On Jesús's personal WSK profiles,
+launch each implementer in a verified native Windows Herdr App Capacity task
+tab through DevXKit 1.19. Verify placement and agent status separately. A
+headless fallback requires explicit operator approval. Route Linux development
+through HOME Desktop Commander WSL and host checks through HOME Desktop
+Commander Windows. See [launch and routing](AGENT_WORKFLOW.md#implementation-and-connector-routing).
 
-FirstMate/Herdr/Treehouse is optional, explicit opt-in for genuinely multi-agent
-or persistent cases. All FirstMate startup, handoff, recovery, and Cursor
-worktree visibility procedures below apply only to that opted-in workflow.
+Public contributors may use their own isolated harness. The legacy FirstMate
+startup, handoff, recovery and Cursor worktree visibility procedures below
+apply to explicit PKC opt-ins.
 
 ## Agent runtime evidence
 

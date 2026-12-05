@@ -519,19 +519,28 @@ if ($cv) {
     path=''; status='ok'; owner='Windows'; source='Windows current-version registry'; note=[string]$cv.EditionID
   }
 }
-function Add-CommandVersion($name, $command, $arguments) {
-  $cmd = Get-Command $command -ErrorAction SilentlyContinue
+function Add-CommandVersion($name, $command, $arguments, [switch]$ReportMissing) {
+  $cmd = Get-Command $command -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
   if ($cmd) {
-    $value = (& $command @arguments 2>$null | Select-Object -First 1)
+    $value = (& $cmd.Source @arguments 2>$null | Select-Object -First 1)
+    $status = if ($LASTEXITCODE -eq 0 -and $value) { 'ok' } else { 'unknown' }
     if ($name -eq 'WSL CLI') { $value = [string]$value -replace '^[^:]+:\s*', '' }
     $script:rows += [pscustomobject]@{
       name=$name; id=$command; version=[string]$value; path=[string]$cmd.Source;
-      status='ok'; owner='Windows'; source=($command + ' ' + ($arguments -join ' ')); note=''
+      status=$status; owner='Windows'; source=($command + ' ' + ($arguments -join ' ')); note=''
+    }
+  } elseif ($ReportMissing) {
+    $script:rows += [pscustomobject]@{
+      name=$name; id=$command; version=''; path=''; status='missing';
+      owner='Windows'; source='Windows PATH'; note='Not found on the inventory process PATH'
     }
   }
 }
 Add-CommandVersion 'WinGet CLI' 'winget.exe' @('--version')
 Add-CommandVersion 'WSL CLI' 'wsl.exe' @('--version')
+Add-CommandVersion 'Windows Node.js' 'node.exe' @('--version') -ReportMissing
+Add-CommandVersion 'Windows npm' 'npm.cmd' @('--version') -ReportMissing
+Add-CommandVersion 'Windows ripgrep' 'rg.exe' @('--version') -ReportMissing
 $rows | ConvertTo-Json -Compress -Depth 3
 """
     result = runner.run((powershell, "-NoProfile", "-NonInteractive", "-Command", script), timeout=timeout)
@@ -1272,6 +1281,7 @@ WINGET_RELEVANT_IDS = {
     "Microsoft.WSL", "Canonical.Ubuntu", "Microsoft.PowerShell", "Microsoft.WindowsTerminal",
     "Microsoft.AppInstaller", "Docker.DockerDesktop", "Anysphere.Cursor", "Git.Git", "GitHub.cli",
     "Microsoft.VisualStudioCode", "Google.Chrome.EXE", "Anthropic.Claude", "OpenAI.ChatGPT", "OpenAI.Codex",
+    "OpenJS.NodeJS.LTS", "BurntSushi.ripgrep.MSVC",
 }
 EVENT_LABELS = {
     "UPDATED": "updated", "HELD": "held (intentional)", "PHASED": "deferred (phased rollout, benign)",

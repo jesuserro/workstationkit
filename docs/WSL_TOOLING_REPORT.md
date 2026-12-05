@@ -234,6 +234,13 @@ This change does not modify Windows Terminal, PATH, packages, or PowerShell
 profiles. Historical maintenance reports remain immutable. A fresh inventory
 run is required to show the migrated version in the next tooling report.
 
+For the Windows tunnel prerequisites, the same Windows inventory probes
+`node.exe`, `npm.cmd` and `rg.exe` on its process PATH. Failed version
+probes show as unknown and unresolved commands show as missing. The existing
+WinGet report includes installed Node.js LTS and ripgrep MSVC package rows when
+observed. These rows describe host tooling. Scheduled-task health and explicit
+shell selection are checked separately in the [Windows tunnel runbook](runbooks/home-mcp-tunnel-windows.md).
+
 ## Pin-owned upstream freshness (v1.0.59)
 
 The existing `tooling.md` and its disposable `tooling.html` view share one

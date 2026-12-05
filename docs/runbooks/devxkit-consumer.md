@@ -59,3 +59,11 @@ make agent-runtime-health
 ```
 
 A stale GitNexus index is not permission to refresh it: refresh is an explicit human action.
+
+## Native implementation placement on personal WSK profiles
+
+The personal launch workflow uses the operator's installed DevXKit 1.19
+`herdr native-launch` and `herdr native-observe` commands against the
+registered WSL Core and the existing native Windows Herdr App Capacity space.
+For launch, verification and fallback authority, follow the
+[personal WSK implementation contract](../AGENT_WORKFLOW.md#personal-wsk-implementation-launch).
