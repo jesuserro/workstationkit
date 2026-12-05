@@ -164,7 +164,7 @@ def test_manual_firstmate_stage_emits_frozen_without_network(tmp_path: Path) -> 
     (source / "config").mkdir(parents=True)
     pin = "abcdef0123456789abcdef0123456789abcdef01"
     (source / "config" / "firstmate-pin").write_text(f"SHA={pin}\n", encoding="utf-8")
-    env["DOTFILES_SOURCE"] = str(source)
+    env["WORKSTATIONKIT_ROOT"] = str(source)
     res = subprocess.run(
         ["bash", str(MAINTENANCE / "manual-linux.sh"), "--firstmate"],
         capture_output=True,

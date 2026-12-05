@@ -1,0 +1,12 @@
+[project]
+name = "workstationkit"
+type = "nix"
+
+[devxkit.agent.validation]
+commands = [
+  "nix develop --command make test-ci ai-mcp-governance",
+  'nix develop --command make secrets-check-candidate ROOT="$PWD"',
+  "make workstation-check pkc-acpx-check",
+  "AGENT_VALIDATE_BASE=HEAD^ nix develop --command make agent-validate-changed",
+  "git diff --check HEAD^ HEAD",
+]

@@ -13,17 +13,29 @@ permissions:
   contents: read
 
 concurrency:
-  group: test-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: test-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   validate:
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    needs: main-sentinel
+    if: >-
+      !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+      || (github.event_name == 'push' && (needs.main-sentinel.result != 'success'
+      || needs.main-sentinel.outputs.reuse_validate != 'true')))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
+
+      # The Actions run's head_sha is the PR head, not the tested merge commit.
+      - name: PR ${{ github.event.pull_request.number }} checkout ${{ github.sha }}
+        if: github.event_name == 'pull_request'
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
 
       - name: Install Determinate Nix
         uses: DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a  # v3
@@ -40,10 +52,25 @@ jobs:
   main-sentinel:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      reuse_validate: ${{ steps.integration.outputs.reuse_validate }}
+      reuse_nix: ${{ steps.integration.outputs.reuse_nix }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: 2
+
+      - name: Verify completed PR integration
+        id: integration
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci_main_integration.py
 
       - name: Install Determinate Nix
         uses: DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a  # v3
@@ -60,13 +87,18 @@ jobs:
   # Path-scoped for ordinary PRs; dispatched lock/Astral updates always validate.
   # Dispatch runs the full suite with read-only permissions; it never activates.
   nix-validate:
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    needs: main-sentinel
+    if: >-
+      !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+      || (github.event_name == 'push' && (needs.main-sentinel.result != 'success'
+      || needs.main-sentinel.outputs.reuse_nix != 'true')))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
           fetch-depth: 0
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Detect Nix-related path changes
@@ -82,12 +114,16 @@ jobs:
             exit 0
           fi
           base="$(git merge-base "$PR_BASE" HEAD)"
-          git diff --name-only "$base" HEAD > "$RUNNER_TEMP/nix-changes"
-          if grep -Eq '^(\.github/workflows/|flake\.nix$|flake\.lock$|nix\.mk$|nix/|config/|bin/|aliases$|ai/)' "$RUNNER_TEMP/nix-changes"; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          fi
+          git diff --no-renames --name-only -z "$base" HEAD > "$RUNNER_TEMP/nix-changes"
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              .github/workflows/*|*.nix|flake.lock|*.mk|Makefile|nix/*|config/*|bin/*|aliases|ai/*|scripts/*|local/*|zsh/*)
+                echo "changed=true" >> "$GITHUB_OUTPUT"
+                exit 0
+                ;;
+            esac
+          done < "$RUNNER_TEMP/nix-changes"
+          echo "changed=false" >> "$GITHUB_OUTPUT"
 
       # Free large preinstalled GitHub-hosted components unused by this job so
       # nix-check / home-build-all / pkc-acpx-check have room on ubuntu-latest.

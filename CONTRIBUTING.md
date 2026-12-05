@@ -22,6 +22,8 @@ nix develop --command make agent-validate-changed
 git diff --check
 ```
 
+For the DevXKit exact-revision gate and hosted routing, see [Main sentinel and Local CI](docs/runbooks/ci-main-sentinel.md).
+
 `test-ci` includes `test-pkc`, workflow/shell lint, types and secret scanning.
 GitNexus impact checks precede symbol edits; verify index freshness and inspect
 direct callers when coverage is incomplete. Registration/refresh needs human

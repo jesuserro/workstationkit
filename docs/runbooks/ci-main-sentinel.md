@@ -1,0 +1,66 @@
+# Main sentinel and exact-revision Local CI
+
+Pull requests run the independent read-only `validate` and `nix-validate`
+required checks. The Nix job evaluates the PR merge diff. It examines both
+sides of a rename and enables builds for CI workflow changes, Nix definitions
+and workstation inputs. Explicit `workflow_dispatch` runs both full jobs,
+including the locked profiles, on the selected SHA. Branch protection and
+its strict required checks still govern merges.
+
+On push, `main-sentinel` checks out the exact pushed SHA and always runs MCP
+governance, action lint and the CI security targets. Only a successful
+sentinel can suppress either full job. Each push gets a separate workflow
+run so another push cannot cancel its sentinel.
+
+The reuse route is limited to a non-forced push to canonical `main` containing
+one verified GitHub web-flow merge commit. The previous main tip must be the
+first parent. GitHub must report one associated, merged same-repository PR
+with the matching merge SHA, merger, base and second parent. The workflow
+and verifier must match the previous main tip. GitHub Actions must report
+one successful first-attempt PR run for that head, with both required jobs
+successful before the merge. The validation job records the checked-out
+synthetic merge SHA in its step name. GitHub's commit API must confirm its
+parents and tree match the integrated parents and tree. The PR validation
+suite and governance steps must have succeeded.
+
+The sentinel reuses a full Nix build only when the linked Nix job records a
+successful locked-profile build. A successful PR job that only classified
+paths leaves the main Nix build enabled. The sentinel uses the event payload,
+local Git and a read-only GitHub token restricted to contents, Actions and
+pull requests. It uses no artifacts, local receipts or PR-provided API URLs.
+
+Direct pushes, forced updates, squashes, rebases, fork integrations,
+workflow or verifier changes, stale checks, ambiguous or unavailable API
+evidence and failed sentinels keep full main validation enabled. The first
+rollout therefore runs the full PR and main suites. The offline integration
+fixture exercises subsequent eligible and fallback routes. A hosted run with
+matching evidence is needed to measure savings.
+
+For an immediate full hosted recheck, dispatch `test` on main and verify
+the run SHA. To disable reuse persistently, revert the sentinel routing
+change through a reviewed PR. Keep both required check names and exact-main
+security and governance during rollback.
+
+## Local full gate
+
+Run from a clean, committed candidate checkout in a visible Capacity terminal.
+Use the default evidence location so the Local CI panel can observe the worktree.
+
+```bash
+candidate="$(git rev-parse HEAD)"
+devxkit ci plan --expected-head "$candidate"
+devxkit ci run --expected-head "$candidate"
+devxkit ci status
+```
+
+The tracked contract runs the pinned dev-shell CI suite and MCP governance,
+then the candidate-specific secret scan, locked flake and both profile builds,
+ACPX presence check, changed-file validation and committed diff whitespace
+check. `test-ci` already contains documentation Bats and the CI secret scan.
+Changed-file validation and the whitespace check use the candidate's first
+parent so a clean checkout still checks the committed change. Run the normal
+uncommitted changed-file gate before committing. For a multi-commit proposal,
+also review and validate the cumulative base-to-candidate diff.
+
+A local full receipt applies to the recorded clean SHA. The hosted PR checks
+and branch protection remain the integration authority.
