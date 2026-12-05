@@ -1,6 +1,8 @@
 """Fork trust and fresh-root CI contracts, without network or forge writes."""
+import json
 import os
 import re
+import runpy
 import subprocess
 from pathlib import Path
 
@@ -55,6 +57,45 @@ def test_public_workflow_trust_boundaries():
     ci = workflows()['test.yml']
     assert ci['permissions'] == {'contents': 'read'}
     assert ci.get('on', ci.get(True))['pull_request'] is None
+    sentinel = ci['jobs']['main-sentinel']
+    assert sentinel['permissions'] == {'contents': 'read', 'actions': 'read', 'pull-requests': 'read'}
+    assert sentinel['if'] == "github.event_name == 'push'"
+    assert [step['run'] for step in sentinel['steps'] if 'run' in step] == [
+        'python3 scripts/ci_main_integration.py',
+        'nix develop --command make ai-mcp-governance',
+        'nix develop --command make test-ci-main',
+    ]
+    for job in ci['jobs'].values():
+        assert job['steps'][0]['with']['ref'] == '${{ github.sha }}'
+    assert [step['name'] for step in sentinel['steps'] if 'GH_TOKEN' in step.get('env', {})] == [
+        'Verify completed PR integration',
+    ]
+
+
+@pytest.mark.parametrize('event, result, reuse, cancelled, expected', [
+    ('pull_request', 'skipped', '', False, True),
+    ('workflow_dispatch', 'skipped', '', False, True),
+    ('push', 'success', 'true', False, False),
+    ('push', 'success', 'false', False, True),
+    ('push', 'success', '', False, True),
+    ('push', 'failure', 'true', False, True),
+    ('push', 'success', 'false', True, False),
+])
+def test_required_job_routing(event, result, reuse, cancelled, expected):
+    jobs = workflows()['test.yml']['jobs']
+    for name, output in [('validate', 'reuse_validate'), ('nix-validate', 'reuse_nix')]:
+        job = jobs[name]
+        assert job['needs'] == 'main-sentinel'
+        expression = job['if']
+        for token, value in {
+            '!cancelled()': not cancelled,
+            'github.event_name': event,
+            'needs.main-sentinel.result': result,
+            f'needs.main-sentinel.outputs.{output}': reuse,
+        }.items():
+            expression = expression.replace(token, repr(value))
+        expression = expression.replace('&&', ' and ').replace('||', ' or ')
+        assert eval(expression, {'__builtins__': {}}) is expected
 
 
 def test_fork_and_non_default_refs_cannot_enter_updater_write_jobs():
@@ -78,7 +119,10 @@ def git(repo, *args):
 
 
 @pytest.mark.parametrize('event', ['push', 'workflow_dispatch', 'pull_request'])
-@pytest.mark.parametrize('path', ['flake.lock', 'nix/pkgs/astral-binaries.nix', 'config/profile', 'README.md'])
+@pytest.mark.parametrize('path', [
+    'flake.lock', 'nix/pkgs/astral-binaries.nix', 'config/prøfile',
+    'scripts/home_mcp_host_selector.py', 'README.md',
+])
 def test_root_and_fork_pr_path_detection(tmp_path, event, path):
     repo = tmp_path / 'repo'
     repo.mkdir()
@@ -121,3 +165,131 @@ def test_dispatched_multi_commit_forecast_uses_main_merge_base(tmp_path):
     output = subprocess.check_output(['bash', '-eu', '-c', script], cwd=repo, env={**os.environ, 'EVENT': 'workflow_dispatch', 'PR_BASE': '', 'RUNNER_TEMP': str(tmp_path), 'GITHUB_ENV': str(tmp_path / 'env')}, text=True)
     assert output == base
     assert output != git(repo, 'rev-parse', 'HEAD^')
+
+
+@pytest.fixture
+def integration(tmp_path, monkeypatch):
+    policy = runpy.run_path(str(ROOT / 'scripts/ci_main_integration.py'))
+    before, after, head, tested, tree = [letter * 40 for letter in 'abcde']
+    repo = {'id': 42, 'full_name': policy['REPO'], 'default_branch': 'main'}
+    event = {
+        'before': before, 'after': after, 'ref': 'refs/heads/main',
+        'created': False, 'deleted': False, 'forced': False,
+        'repository': repo, 'sender': {'login': 'synthetic'},
+    }
+    started = '2026-01-01T10:00:00Z'
+    merged = '2026-01-01T10:01:00Z'
+    job = {
+        'run_id': 123, 'head_sha': head, 'status': 'completed', 'conclusion': 'success',
+        'completed_at': started,
+    }
+    validation = [{**job, 'name': name, 'steps': [
+        {'name': step, 'conclusion': 'success'} for step in steps
+    ]} for name, steps in [
+        ('validate', [f'PR 7 checkout {tested}', 'MCP governance', 'CI validation suite']),
+        ('nix-validate', ['Detect Nix-related path changes', 'Validate locked flake and both HM profiles']),
+    ]]
+    evidence = {
+        f'commits/{after}': {'sha': after, 'committer': {'login': 'web-flow'}, 'commit': {
+            'verification': {'verified': True, 'reason': 'valid'},
+        }},
+        f'commits/{after}/pulls?per_page=2': [{'number': 7}],
+        'pulls/7': {
+            'number': 7, 'merged': True, 'state': 'closed', 'merge_commit_sha': after,
+            'merged_by': event['sender'].copy(), 'merged_at': merged,
+            'base': {'sha': before, 'ref': 'main', 'repo': repo},
+            'head': {'sha': head, 'repo': repo},
+        },
+        f'actions/workflows/test.yml/runs?event=pull_request&head_sha={head}&per_page=2': {
+            'total_count': 1, 'workflow_runs': [{
+                'id': 123, 'event': 'pull_request', 'path': policy['WORKFLOW'], 'head_sha': head,
+                'repository': repo, 'head_repository': repo, 'run_attempt': 1,
+                'status': 'completed', 'conclusion': 'success', 'updated_at': started,
+            }],
+        },
+        'actions/runs/123/attempts/1/jobs?per_page=100': {'total_count': 2, 'jobs': validation},
+        f'git/commits/{tested}': {
+            'sha': tested, 'parents': [{'sha': before}, {'sha': head}], 'tree': {'sha': tree},
+        },
+    }
+    checkout = {'rev-list': f'{after} {before} {head}', 'diff': '', 'rev-parse': tree}
+
+    def api(endpoint):
+        result = evidence[endpoint]
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    monkeypatch.setitem(policy['verify'].__globals__, 'api', api)
+    monkeypatch.setitem(policy['verify'].__globals__, 'git', lambda command, *_: checkout[command])
+    event_path = tmp_path / 'event.json'
+    output = tmp_path / 'output'
+    monkeypatch.setenv('GITHUB_EVENT_PATH', str(event_path))
+    monkeypatch.setenv('GITHUB_OUTPUT', str(output))
+    monkeypatch.setenv('GITHUB_SHA', after)
+
+    def verify():
+        event_path.write_text(json.dumps(event))
+        policy['main']()
+        return output.read_text() if output.exists() else ''
+
+    return verify, checkout, event, evidence, validation
+
+
+@pytest.mark.parametrize('nix_build', ['success', 'skipped'])
+def test_exact_integration_reuses_only_checks_that_ran(integration, nix_build):
+    verify, _, _, _, jobs = integration
+    jobs[1]['steps'][1]['conclusion'] = nix_build
+    assert verify() == f'reuse_validate=true\nreuse_nix={str(nix_build == "success").lower()}\n'
+
+
+@pytest.mark.parametrize('ambiguity', [
+    'direct', 'force', 'fork', 'bypass', 'wrong-sender', 'policy-change',
+    'multiple-prs', 'wrong-pr', 'stale-base', 'wrong-checkout', 'different-tree',
+    'rerun', 'different-workflow', 'missing-job', 'failed-job', 'unchecked-nix',
+    'missing-marker', 'api-error',
+])
+def test_unproven_integration_runs_full_suite(integration, ambiguity):
+    verify, checkout, event, evidence, jobs = integration
+    pr = evidence['pulls/7']
+    after = event['after']
+    tested = evidence[f'git/commits/{"d" * 40}']
+    run = next(value['workflow_runs'][0] for key, value in evidence.items()
+               if key.startswith('actions/workflows/'))
+    if ambiguity == 'direct':
+        checkout['rev-list'] = f'{after} {event["before"]}'
+    elif ambiguity == 'force':
+        event['forced'] = True
+    elif ambiguity == 'fork':
+        pr['head']['repo'] = {'id': 43}
+    elif ambiguity == 'bypass':
+        jobs[0]['completed_at'] = '2026-01-01T10:02:00Z'
+    elif ambiguity == 'wrong-sender':
+        event['sender']['login'] = 'different'
+    elif ambiguity == 'policy-change':
+        checkout['diff'] = '.github/workflows/test.yml'
+    elif ambiguity == 'multiple-prs':
+        evidence[f'commits/{after}/pulls?per_page=2'].append({'number': 6})
+    elif ambiguity == 'wrong-pr':
+        pr['merge_commit_sha'] = '0' * 40
+    elif ambiguity == 'stale-base':
+        tested['parents'][0]['sha'] = 'f' * 40
+    elif ambiguity == 'wrong-checkout':
+        checkout['rev-list'] = checkout['rev-list'].replace(after, 'f' * 40)
+    elif ambiguity == 'different-tree':
+        tested['tree']['sha'] = 'f' * 40
+    elif ambiguity == 'rerun':
+        run['run_attempt'] = 2
+    elif ambiguity == 'different-workflow':
+        run['path'] = '.github/workflows/other.yml'
+    elif ambiguity == 'missing-job':
+        jobs.pop()
+    elif ambiguity == 'failed-job':
+        jobs[1]['conclusion'] = 'failure'
+    elif ambiguity == 'unchecked-nix':
+        jobs[1]['steps'][0]['conclusion'] = 'skipped'
+    elif ambiguity == 'missing-marker':
+        jobs[0]['steps'].pop(0)
+    elif ambiguity == 'api-error':
+        evidence[f'commits/{after}'] = subprocess.TimeoutExpired('gh', 15)
+    assert verify() == ''

@@ -131,7 +131,7 @@ def test_ci_uses_the_locked_nix_validation_environment() -> None:
         )
 
     nix_job = workflow["jobs"]["nix-validate"]
-    assert nix_job["if"] == "github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'push'"
+    assert nix_job["needs"] == "main-sentinel"
     assert nix_job["timeout-minutes"] == "30"
     nix_steps = _workflow_steps(nix_job)
     nix_runs = "\n".join(

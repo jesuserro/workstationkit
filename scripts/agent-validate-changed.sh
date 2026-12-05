@@ -84,6 +84,8 @@ main() {
 		return 2
 		;;
 	esac
+	local base
+	base="$(git -C "${DOTFILES_DIR}" rev-parse --verify --end-of-options "${AGENT_VALIDATE_BASE:-HEAD}^{commit}")"
 	local changed_file_list="${TMP_DIR}/changed-files"
 	local shellcheck_files="${TMP_DIR}/shellcheck-files"
 	local zsh_syntax_files="${TMP_DIR}/zsh-syntax-files"
@@ -92,12 +94,12 @@ main() {
 	local workflow_files="${TMP_DIR}/workflow-files"
 
 	{
-		git -C "${DOTFILES_DIR}" diff --name-only --diff-filter=ACMR HEAD --
+		git -C "${DOTFILES_DIR}" diff --name-only --diff-filter=ACMR "${base}" --
 		git -C "${DOTFILES_DIR}" ls-files --others --exclude-standard
 	} | sort -u >"${changed_file_list}"
 
 	if [[ ! -s "${changed_file_list}" ]]; then
-		log "No files changed since HEAD"
+		log "No files changed since ${AGENT_VALIDATE_BASE:-HEAD}"
 	else
 		log "Changed files"
 		sed 's/^/  - /' "${changed_file_list}"

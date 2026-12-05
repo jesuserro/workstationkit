@@ -11,6 +11,7 @@ import json
 import os
 import re
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -583,7 +584,6 @@ def test_no_mistakes_repo_config_uses_native_pipeline() -> None:
 
 def test_no_mistakes_cutover_removes_active_dil_delivery_surfaces() -> None:
     retired_paths = (
-        ".project.toml",
         ".github/workflows/dil-director-wakeup.yml",
         "docs/HERDR_COCKPIT.md",
         "ai/assets/handoffs/devx-agent-slice.md",
@@ -594,6 +594,15 @@ def test_no_mistakes_cutover_removes_active_dil_delivery_surfaces() -> None:
     )
 
     assert not [path for path in retired_paths if (DOTFILES_DIR / path).exists()]
+
+    # The root file carries only project identity and portable Local CI validation.
+    config = tomllib.loads(_read(DOTFILES_DIR / ".project.toml"))
+    assert config["project"] == {"name": "workstationkit", "type": "nix"}
+    validation = config["devxkit"]["agent"]["validation"]
+    assert config == {
+        "project": config["project"],
+        "devxkit": {"agent": {"validation": {"commands": validation["commands"]}}},
+    }
 
 
 def test_no_mistakes_keeps_independent_github_ci() -> None:

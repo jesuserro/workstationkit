@@ -248,3 +248,18 @@ run_agent_validate() {
 	run env DOTFILES_DIR="${FAKE_REPO}" PATH="${FAKE_BIN}:/usr/bin:/bin" bash "${SCRIPT}" --skip
 	[[ "${status}" -eq 2 ]]
 }
+
+@test "agent-validate-changed can inspect a clean candidate against its parent" {
+	add_changed_shell_file
+	git -C "${FAKE_REPO}" add scripts/changed.sh
+	git -C "${FAKE_REPO}" commit -q -m "candidate"
+	[[ -z "$(git -C "${FAKE_REPO}" status --porcelain)" ]]
+
+	AGENT_VALIDATE_BASE=HEAD^ run_agent_validate 0
+	[[ "${status}" -eq 0 ]]
+	[[ "${output}" == *"scripts/changed.sh"* ]]
+	grep -q '^shellcheck$' "${TEST_LOG}"
+
+	AGENT_VALIDATE_BASE=missing run_agent_validate 0
+	[[ "${status}" -ne 0 ]]
+}
