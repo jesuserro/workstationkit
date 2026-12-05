@@ -77,7 +77,7 @@ in
   };
   uv = mkAstralBinary {
     pname = "uv";
-    version = "0.13.9";
-    hash = "sha256-WMz18XkrilqI0BvJEOoTGos9tKMZoXrV+tdeCEWj4nE=";
+    version = "0.13.13";
+    hash = "sha256-km0RItQDP8f/DXENZUMNmP2y+tH9Un7n+3itJEkQonE=";
   };
 }
