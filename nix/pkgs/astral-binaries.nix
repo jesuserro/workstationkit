@@ -72,12 +72,12 @@ in
   };
   ty = mkAstralBinary {
     pname = "ty";
-    version = "0.0.107";
-    hash = "sha256-yYssN2fUQWG3Y0/4qn8N/D24QPxVhcyrIMyQpJrVTZM=";
+    version = "1.0.0";
+    hash = "sha256-epNDWcanEV8OTKLDY0s4XsHvCHum1/B7hNLmqyJAqIQ=";
   };
   uv = mkAstralBinary {
     pname = "uv";
-    version = "0.13.9";
-    hash = "sha256-WMz18XkrilqI0BvJEOoTGos9tKMZoXrV+tdeCEWj4nE=";
+    version = "0.13.12";
+    hash = "sha256-AWGuZSitr16dRSC9vo1V+I3jWj7m4ewtttqbA1joWfE=";
   };
 }
