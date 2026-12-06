@@ -373,3 +373,32 @@ def test_capacity_requires_referenced_cockpit_mod(personal_app):
     for name in files:
         relative = f"mods/wsk-layouts/{name}"
         assert hashes[relative] == profile.digest((personal_app / relative).read_bytes())
+
+
+def test_hec_layout_inventory_and_native_fallbacks():
+    layouts = {
+        file.stem: json.loads(file.read_bytes())
+        for file in (profile.HEC / "layouts").glob("*.json")
+    }
+    assert set(layouts) == set(profile.HEC_LAYOUTS)
+    selector = (profile.HEC / "mods/wsk-layouts/main.js").read_text()
+    for name in layouts:
+        assert f'["{name}",' in selector
+        assert "wsk-layouts" in profile.layout_mods(layouts[name])
+    assert '"omarchy' not in json.dumps(layouts["metro"])
+    assert "spotify" not in json.dumps(layouts["herdr-powertools"])
+    metro_nodes = list(profile.iter_nodes(layouts["metro"]))
+    for mod in ("changes", "files"):
+        panel = next(node for node in metro_nodes if node.get("content", {}).get("mod") == mod)
+        assert panel["hidden"] is True
+    assert next(node for node in metro_nodes if node.get("id") == "view")["active"] == "overview"
+    work = next(node for node in profile.iter_nodes(layouts["capacity"]) if node.get("id") == "work")
+    by_id = {node["id"]: node for node in work["children"]}
+    assert by_id["history-graph"]["size"] == by_id["work-body"]["size"] == {"weight": 1}
+    profile.transform_layout(layouts["capacity"], usage_bar=False)
+    assert "usage-bar" not in profile.layout_mods(layouts["capacity"])
+    assert "wsk-agents" in profile.layout_mods(layouts["capacity"])
+    keys = json.loads((profile.HEC / "keys.json").read_bytes())
+    assert keys["global"]["ctrl-shift-l"] == "mod.open:wsk-layouts"
+    assert keys["global"]["ctrl-shift-f8"] == "layout.switch:capacity"
+    assert keys["global"]["ctrl-shift-f11"] == "layout.switch:operations-lab"

@@ -5,6 +5,80 @@ machine registration, spaces, tabs, worktrees, and private settings. DevXKit
 owns portable development operations. The older Herdr TUI uses its own runtime
 and provisioning.
 
+## Engineering Cockpit
+
+The profile installs Capacity, Metro, Mission Control, Power Tools, T3, Board,
+Agent Usage, Knowledge, and Health. The Capacity Start menu launcher selects
+Capacity even if the App is already running. Capacity splits the graph and
+terminal equally. Open the picker with Ctrl+Shift+L. Health retains the
+`operations-lab` layout ID for existing shortcuts.
+
+For a new install, provision the native Windows App and its shipped assets
+first. The Agents enhancement verifies the native Agents source from App
+0.1.20 before deriving its copy. Use the same WSL distro and Linux user as the
+registered Core. The source checkout supplies the path for the two read-only
+maintenance diagnostics. The installer binds the App path and exact registered
+machine name, which may differ from the WSL distro name. Python 3 and Git
+stage the profile. Node and native provider CLIs are needed only by the panels
+that use them. Complete GitHub and provider sign-in in the local sessions that
+own it.
+
+Use the [clean install procedure](#clean-install-dry-run-apply-and-rollback) for a new App home.
+To migrate an installed lab profile, close the App only when you can do so
+without disrupting active work. Set `HERDR_PROFILE_APP` to the App home as
+seen from WSL, `HERDR_PROFILE_MACHINE` to the registered Core name, and
+`HERDR_PROFILE_BACKUP` to a new private directory outside the App home.
+
+```bash
+python3 scripts/herdr_app_profile.py hec-dry-run \
+  --app-root "$HERDR_PROFILE_APP" --wsl-machine "$HERDR_PROFILE_MACHINE" \
+  --backup "$HERDR_PROFILE_BACKUP"
+python3 scripts/herdr_app_profile.py hec-apply \
+  --app-root "$HERDR_PROFILE_APP" --wsl-machine "$HERDR_PROFILE_MACHINE" \
+  --backup "$HERDR_PROFILE_BACKUP"
+python3 scripts/herdr_app_profile.py rollback \
+  --app-root "$HERDR_PROFILE_APP" --backup "$HERDR_PROFILE_BACKUP"
+```
+
+The migration reconciles the nine layout files, their mods and managed
+keybindings. Settings, unrelated layouts, and optional locally installed
+Omarchy panels stay in place. Metro uses the native Files and Changes panels,
+initially hidden, with the approved Overview and navigation. The optional
+Omarchy diff wrapping and embedded graph are unavailable through the portable
+native fallback. Power Tools omits the optional Spotify slot. Clean installs
+omit the separately managed Usage Bar and use pinned upstream OpenCode
+collectors. Reconciliation retains an existing Usage Bar and an existing
+OpenCode fallback. Agent Usage keeps its own provider-specific availability
+and relies on local sign-in and session data. Pipelines uses the registered
+WSL Core's native GitHub CLI identity. Health shows ACPI thermal zones when
+Windows exposes them. It samples Windows and WSL separately and pauses periodic
+sampling while hidden.
+
+To reproduce spaces on another host, keep a private inventory of name, machine,
+and folder from the App's read-only listing:
+
+```bash
+umask 077
+herdr-app.exe ls | jq '[.spaces[] | select(.folder != null and .folder != "") |
+  {name, machine, folder}]' > "$PRIVATE_SPACE_INVENTORY"
+```
+
+Use the native App to add missing spaces after verifying each folder exists on
+its target Core. Reuse matching spaces already present. The Board operates across
+all spaces by default. A local `board.core-spaces` shared preference can list
+the exact space names classified as Core. Keep aliases and this inventory
+outside Git. Machine registration, provider auth, sessions, and private
+App settings belong to App/Core and the operator. Electrical and connector
+readings depend on the target host's available telemetry.
+
+Update a dependency by selecting a concrete upstream revision and verifying the
+license, notices and installed entry points. Update `sources.json` and rebase
+its narrow patches against a fresh stage. Run the pinned profile tests, check
+the staged mods with `herdr-app check` using an isolated `HERDR_APP_HOME`,
+and inspect all nine views on a disposable App setup before live reconciliation.
+DevXKit continues to provide launch placement and Local CI evidence. The
+WorkstationKit profile owns the presentation and installation.
+
 ## Native prerequisites
 
 Use an already provisioned Windows Herdr App with its native Core and a WSL 2

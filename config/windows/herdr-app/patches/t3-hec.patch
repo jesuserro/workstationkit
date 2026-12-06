@@ -1,0 +1,62 @@
+--- a/mods/t3-home/main.js
++++ b/mods/t3-home/main.js
+@@ -1,8 +1,8 @@
+ // Home's default page: where putting the agent in view away lands, with nothing to look at but what can be done next.
+ // t3-tabs owns the place itself (a space of its own); this is only what it shows unless Settings picks another mod or a terminal (docs/adr/0005).
+-import { View } from "gpui-kit";
++import { View, div } from "gpui-kit";
+ import { h_flex, v_flex } from "gpui-base";
+-import { layout, run, shared, spaces, theme } from "herdr";
++import { layout, run, shared, spaces, theme, agents, props } from "herdr";
+ import { keyOf } from "./tip.js";
+ import { stopsInit, stopsEnd, stop, focusRoot, pressed, justClosed } from "./focus.js";
+ import { agentStep } from "./agent-step.js";
+@@ -27,7 +27,48 @@
+     stopsEnd(this);
+   }
+
++  // HEC attention strip: live Herdr state, without collectors or agents.
++  attention() {
++    const t = theme(), all = agents(), home = shared("t3-tabs.home");
++    const projects = spaces().filter(s => s.id !== home);
++    const tabs = projects.reduce((n,s) => n+s.tabs.length,0);
++    const counts = [
++      ["Needs you", "blocked", t.blocked || t.ansi1],
++      ["Working", "working", t.ansi2],
++      ["Done · unread", "done", t.done || t.ansi4],
++      ["Idle", "idle", t.muted]
++    ].map(([label,status,color]) => ({label,color,n:all.filter(a => a.status === status).length}));
++    const find = (n,id) => n?.id === id ? n : (n?.children ?? []).map(c=>find(c,id)).find(Boolean);
++    const inbox = find(layout(),"sidebar-lists")?.active === "inbox";
++    const button = (id,label,action,selected=false,enabled=true) => {
++      const el=div().id("hec-t3-"+id).px(10).py(6).rounded(5).border(1).border_color(selected?t.accent:t.border)
++        .bg(selected?t.selected:t.background).text_color(enabled?t.foreground:t.dim).text_size(12).child(label);
++      return enabled?el.role("button").cursor_pointer().hover(x=>x.bg(t.hover)).on_click(action):el;
++    };
++    const mode = child => () => {run("layout.show",{id:"sidebar"});run("layout.select",{stack:"sidebar-lists",child});};
++    const next = agentStep(layout(), shared, spaces(), 1) !== null;
++    return v_flex().size_full().px(14).py(9).gap(8).bg(t.chrome).border_b(1).border_color(t.border)
++      .child(h_flex().gap(10).items_center()
++        .child(div().font_semibold().text_size(18).text_color(t.foreground).child("Agent Inbox"))
++        .child(div().text_size(12).text_color(t.dim).child(projects.length+" spaces · "+tabs+" tabs · "+all.length+" reporting agents"))
++        .child(div().flex_1())
++        .child(div().text_size(12).text_color(all.length?t.muted:t.ansi2).child(all.length?"Live Herdr status":"No agents reporting")))
++      .child(h_flex().gap(8).children(counts.map(({label,color,n}) =>
++        v_flex().flex_1().min_w(0).px(10).py(6).gap(3).rounded(7).border(1).border_color(t.border).bg(t.background)
++          .child(h_flex().items_center().gap(6).child(div().size(7).rounded_full().bg(color)).child(div().text_size(12).text_color(t.muted).truncate().child(label)))
++          .child(div().text_size(24).font_semibold().text_color(n?color:t.dim).child(String(n))))))
++      .child(h_flex().gap(6).items_center()
++        .child(button("inbox","Inbox",mode("inbox"),inbox))
++        .child(button("projects","Projects",mode("lists"),!inbox))
++        .child(button("goto","Go to",()=>run("mod.open",{name:"t3-picker"})))
++        .child(button("new","New…",()=>run("mod.open",{name:"t3-new-menu"})))
++        .child(button("next","Next agent",()=>run("t3-tabs.next"),false,next))
++        .child(div().flex_1())
++        .child(button("home","Home",()=>run("t3-tabs.home"))));
++  }
++
+   render() {
++    if (props()?.part === "attention-summary") return this.attention();
+     const t = theme();
+     const row = (a) => {
+       const id = `home-${a.id}`, off = a.ready && !a.ready(), key = keyOf(a.action);

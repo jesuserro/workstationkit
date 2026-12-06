@@ -92,7 +92,7 @@
      const byId = new Map();
      for (const { space, remote, root, defaultBranch } of found) {
 -      if (!remote) continue;
-+      if (!remote || remote.kind !== "github" || space.machine !== @WSL_MACHINE@) continue;
++      if (!remote || remote.kind !== "github" || space.machine !== "fixture-core") continue;
        const id = `${remote.host}/${remote.path}`;
        if (!byId.has(id)) byId.set(id, { id, ...remote, machine: space.machine, root, defaultBranch, spaces: [], branches: [] });
        const project = byId.get(id);
@@ -149,7 +149,7 @@
          .child(this.notifyButton(project, t)))
        .when(project.offline && !error, (e) => e.child(div().px(10).py(4).text_size(11).text_color(t.dim).child(`Can't reach ${project.host}, showing the last results`)))
        .when(Boolean(project.note) && !error, (e) => e.child(div().px(10).py(4).text_size(11).text_color(t.ansi3).child(project.note)))
-@@ -304,125 +275,6 @@
+@@ -304,117 +275,6 @@
        .child(svg(`${MOD}/${on ? "bell.svg" : "bell-off.svg"}`).size(13));
    }
 
@@ -264,18 +264,10 @@
 -        .child(this.textButton("tokens-save", this.saving ? "Saving…" : "Save", t, true, (_e, cx) => this.saveTokens(cx), !this.saving)));
 -  }
 -
--  toggle(t) {
--    const chip = (value, label) => div().id(`scope-${value}`).px(7).h(20).flex().items_center().rounded(4).text_size(11)
--      .when(scope() === value, (e) => e.bg(t.selected).text_color(t.foreground))
--      .when(scope() !== value, (e) => e.text_color(t.muted).cursor_pointer().hover((s) => s.text_color(t.foreground)))
--      .on_click(() => setShared(SCOPE, value)).child(label);
--    return h_flex().flex_none().p(2).gap(2).rounded(6).border_1().border_color(t.border).child(chip("space", "Space")).child(chip("all", "All"));
--  }
--
-   headerButton(id, icon, t, onClick, spin = false, on = false) {
-     return div().id(id).w(24).h(24).flex().flex_none().items_center().justify_center().rounded(6).cursor_pointer()
-       .when(on, (e) => e.bg(t.selected)).text_color(on ? t.foreground : t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(onClick)
-@@ -431,29 +283,22 @@
+   toggle(t) {
+     const chip = (value, label) => div().id(`scope-${value}`).px(7).h(20).flex().items_center().rounded(4).text_size(11)
+       .when(scope() === value, (e) => e.bg(t.selected).text_color(t.foreground))
+@@ -431,28 +291,21 @@
 
    panel(t) {
      const d = data(), mono = settings().font_family ?? "JetBrains Mono", list = visible(), popup = this.role === "popup";
@@ -314,7 +306,6 @@
 +            .child(d.at ? "No GitHub repository in the selected WSL spaces" : "Looking for repos…"))))
          .child(this.fade(t, "top")).child(this.fade(t, "bottom")));
    }
-
 --- a/mods/pipelines/providers.js
 +++ b/mods/pipelines/providers.js
 @@ -1,4 +1,4 @@

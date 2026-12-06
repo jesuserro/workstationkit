@@ -1,0 +1,244 @@
+{
+  "id": "root",
+  "cloned_from": {
+    "name": "main",
+    "version": "0.1.10"
+  },
+  "type": "row",
+  "children": [
+    {
+      "id": "sidebar",
+      "type": "column",
+      "children": [
+        {
+          "id": "brand",
+          "type": "block",
+          "content": {
+            "mod": "metro-chrome"
+          },
+          "size": {
+            "px": 36
+          },
+          "window_drag": true
+        },
+        {
+          "id": "lists",
+          "type": "column",
+          "children": [
+            {
+              "id": "agents",
+              "type": "block",
+              "content": {
+                "mod": "metro-agents"
+              },
+              "size": {
+                "weight": 1
+              },
+              "min": 90
+            },
+            {
+              "id": "spaces",
+              "type": "block",
+              "content": {
+                "mod": "metro-spaces"
+              },
+              "size": {
+                "weight": 5
+              },
+              "min": 90,
+              "hidden": false
+            }
+          ],
+          "divider": {
+            "width": 1,
+            "color": "border"
+          }
+        }
+      ],
+      "size": {
+        "px": 300
+      },
+      "min": 180,
+      "max": 480,
+      "background": "chrome",
+      "resizable": true
+    },
+    {
+      "id": "work",
+      "type": "column",
+      "children": [
+        {
+          "id": "wsk-layout-chrome",
+          "type": "row",
+          "size": {
+            "px": 36
+          },
+          "children": [
+            {
+              "id": "wsk-layout-selector",
+              "type": "block",
+              "size": {
+                "px": 138
+              },
+              "content": {
+                "mod": "wsk-layouts"
+              }
+            },
+            {
+              "id": "tabs",
+              "type": "block",
+              "content": {
+                "mod": "metro-tabs"
+              },
+              "window_drag": true
+            }
+          ]
+        },
+        {
+          "id": "work-body",
+          "type": "row",
+          "children": [
+            {
+              "id": "view",
+              "type": "stack",
+              "children": [
+                {
+                  "id": "main",
+                  "type": "block",
+                  "content": {
+                    "tab": "active",
+                    "pane": {
+                      "header": {
+                        "content": {
+                          "mod": "metro-pane"
+                        },
+                        "reveal": "always",
+                        "height": 36,
+                        "position": "top"
+                      },
+                      "background": "background",
+                      "border": {
+                        "width": 2,
+                        "color": "background"
+                      },
+                      "focus": {
+                        "width": 2,
+                        "color": "background"
+                      },
+                      "radius": 0,
+                      "gap": 8,
+                      "lone": true
+                    }
+                  }
+                },
+                {
+                  "id": "agent",
+                  "type": "block",
+                  "content": {
+                    "agent": "focused"
+                  },
+                  "background": "background",
+                  "radius": 0
+                },
+                {
+                  "id": "prs",
+                  "type": "block",
+                  "content": {
+                    "mod": "metro-prs"
+                  },
+                  "background": "background"
+                },
+                {
+                  "id": "overview",
+                  "type": "block",
+                  "content": {
+                    "mod": "metro-overview"
+                  },
+                  "background": "chrome"
+                }
+              ],
+              "active": "overview"
+            }
+          ],
+          "resizable": false
+        },
+        {
+          "id": "status",
+          "type": "row",
+          "children": [
+            {
+              "id": "status-usage",
+              "type": "block",
+              "content": {
+                "mod": "metro-usage"
+              }
+            },
+            {
+              "id": "status-clocks",
+              "type": "block",
+              "content": {
+                "mod": "metro-clocks"
+              },
+              "size": {
+                "px": 440
+              }
+            },
+            {
+              "id": "projects",
+              "type": "block",
+              "content": {
+                "mod": "metro-projects"
+              },
+              "size": {
+                "px": 0
+              }
+            }
+          ],
+          "size": {
+            "px": 36
+          },
+          "resizable": false
+        }
+      ],
+      "resizable": false
+    },
+    {
+      "id": "be464338464441d207a5dfd9f0273e5ee",
+      "type": "block",
+      "content": {
+        "mod": "changes"
+      },
+      "size": {
+        "px": 368
+      },
+      "hidden": true
+    },
+    {
+      "id": "b1573222824e4e851013939e40247e50c",
+      "type": "block",
+      "content": {
+        "mod": "files"
+      },
+      "size": {
+        "px": 368
+      },
+      "hidden": true
+    }
+  ],
+  "background": "canvas",
+  "terminal_padding": [
+    8,
+    0
+  ],
+  "terminal_opacity": 0,
+  "divider": {
+    "width": 1,
+    "color": "border"
+  },
+  "titlebar": "system",
+  "traffic_lights": [
+    16,
+    11
+  ],
+  "terminal_menu": "metro-menu"
+}

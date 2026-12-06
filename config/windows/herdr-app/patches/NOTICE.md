@@ -114,3 +114,14 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+The HEC layouts and patches retain the source revisions in `sources.json`.
+Metro's Overview and navigation edits apply to Apache-2.0 Metro. T3's
+attention strip applies to Apache-2.0 Herdr T3. The Board view applies fleet
+controls to Herdr's Apache-2.0 layout examples. Power Tools and its Agent Usage
+view remain under their upstream terms. Power Tools' root NOTICE and nested
+component licenses are staged with the selected mod directories. The Windows
+Agent Usage adaptation binds paths to the registered WSL user and Core and
+keeps Docker session collection opt-in. WorkstationKit derives its Agents
+enhancement from a verified operator-installed native Agents asset at staging
+time under the existing native Agents contract.

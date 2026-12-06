@@ -1,0 +1,127 @@
+--- a/board/mods/board/main.js
++++ b/board/mods/board/main.js
+@@ -1,25 +1,27 @@
+ import { View, div, svg, image } from "gpui-kit";
+ import { h_flex, v_flex } from "gpui-base";
+-import { agents, spaces, panes, props, run, setAgentOrder } from "herdr";
++import { agents, spaces, panes, props, run, setAgentOrder, shared } from "herdr";
+
+-const C = { ink: "#252b37", muted: "#89909d", line: "#e5e7ec", bg: "#f6f7f9", white: "#ffffff", violet: "#7465db" };
++const C = { ink: "#e0e2e8", muted: "#9da4b1", line: "#353942", bg: "#17191e", white: "#202329", violet: "#9b8cff" };
+ const STATES = [
+-  { key: "blocked", label: "Needs you", color: "#d79032", wash: "#fff5e4" },
+-  { key: "working", label: "Working", color: "#7465db", wash: "#efedfd" },
+-  { key: "done", label: "Done", color: "#39a380", wash: "#e8f6ef" },
+-  { key: "idle", label: "Idle", color: "#99a0ad", wash: "#edf0f4" },
++  { key: "blocked", label: "Needs you", color: "#d79032", wash: "#3b3024" },
++  { key: "working", label: "Working", color: "#9b8cff", wash: "#302a47" },
++  { key: "done", label: "Done", color: "#39a380", wash: "#223a32" },
++  { key: "idle", label: "Idle", color: "#99a0ad", wash: "#30343d" },
+ ];
+ const dot = (color, size = 7) => div().size(size).rounded(size).bg(color).flex_none();
+ const icon = (program, size = 18) => program?.icon
+   ? (program.tint ? svg(program.icon).text_color(C.ink) : image(program.icon)).size(size).flex_none()
+   : div().size(size).rounded(4).bg(C.violet);
+ const chip = (label, selected = false) => h_flex().h(27).px(11).gap(7).items_center().rounded(6)
+-  .bg(selected ? "#eeebfc" : C.white).border(1).border_color(selected ? "#ddd7f9" : C.line)
+-  .text_size(11).text_color(selected ? C.violet : "#737b89").child(label);
++  .bg(selected ? "#302a47" : C.white).border(1).border_color(selected ? "#524773" : C.line)
++  .text_size(11).text_color(selected ? C.violet : "#aab0bc").child(label);
+
+ export default class Board extends View {
+   init(_p, cx) {
+     this.observed = {};
++    this.scope = "all";
++    this.filter = "all";
+     cx.timer.every(30000, (cx) => cx.notify());
+   }
+   card(a, state) {
+@@ -33,7 +35,7 @@
+       .child(div().w(3).h_full().bg(state.color).flex_none())
+       .child(v_flex().flex_1().min_w(0).px(12).py(10).gap(7)
+         .child(h_flex().gap(7).items_center().text_size(10).text_color(C.muted)
+-          .child(icon(a.program, 15)).child(div().truncate().child(a.program.name)).child(div().flex_1()).child(div().child(a.address)))
++          .child(icon(a.program, 15)).child(div().truncate().child(a.program?.name ?? a.app ?? "Agent")).child(div().flex_1()).child(div().child(a.address)))
+         .child(div().text_size(13).font_semibold().text_color(C.ink).truncate().child(a.tab_name))
+         .child(h_flex().items_center().justify_between().text_size(10).text_color(C.muted)
+           .child(div().truncate().child(a.space_name)).child(div().flex_none().child(elapsed))));
+@@ -42,17 +44,6 @@
+     const role = props()?.role;
+     const list = agents();
+     const active = spaces().find(s => s.active);
+-    if (role === "header") return v_flex().size_full().bg(C.white).px(26).justify_center().gap(12)
+-      .child(h_flex().items_center().gap(10)
+-        .child(h_flex().gap(3).items_center().children([17, 12, 20].map(h => div().w(5).h(h).rounded(2).bg(C.violet))))
+-        .child(div().text_size(20).font_semibold().text_color(C.ink).child(active?.name ?? "Project board"))
+-        .child(div().text_size(19).text_color("#cbd0d9").child("/"))
+-        .child(div().text_size(14).text_color(C.muted).child("Agent board"))
+-        .child(div().flex_1())
+-        .child(div().text_size(11).text_color(C.muted).child(`${list.length} agents across ${spaces().length} spaces`)))
+-      .child(h_flex().gap(7).items_center().child(chip("Board", true)).child(chip("All spaces"))
+-        .child(chip("All agents")).child(div().flex_1()).child(dot("#39a380", 6))
+-        .child(div().text_size(10).text_color(C.muted).child("Live updates")));
+     if (role === "terminals") {
+       const tab = active?.tabs.find(t => t.active);
+       return h_flex().size_full().px(16).items_center().gap(8).bg(C.white)
+@@ -62,19 +53,54 @@
+     }
+     if (role === "pane") {
+       const p = panes().find(p => p.pane === props().pane);
+-      return h_flex().size_full().px(13).items_center().gap(7).bg("#fafbfc").border_b(1).border_color(C.line)
++      return h_flex().size_full().px(13).items_center().gap(7).bg("#202329").border_b(1).border_color(C.line)
+         .child(icon(p?.program, 14)).child(div().text_size(11).text_color(C.ink).child(p?.program?.name ?? "Terminal"))
+         .child(div().flex_1()).child(dot(STATES.find(s => s.key === p?.status)?.color ?? C.muted, 6));
+     }
++    const home = shared("t3-tabs.home");
++    const projects = spaces().filter(s => s.id !== home);
++    const isCore = s => (shared("board.core-spaces") ?? []).includes(s.name);
++    const scoped = projects.filter(s => this.scope === "all" || (this.scope === "core" ? isCore(s) : !isCore(s)));
++    const ids = new Set(scoped.map(s => s.id));
++    const fleet = list.filter(a => ids.has(a.space));
++    const visibleStates = STATES.filter(s => this.filter === "all" ||
++      (this.filter === "active" ? ["blocked", "working"].includes(s.key) :
++       this.filter === "finished" ? ["done", "idle"].includes(s.key) : s.key === "blocked"));
++    const control = (group, value, label) => chip(label, this[group] === value)
++      .id(`board-${group}-${value}`).role("button").cursor_pointer()
++      .hover(el => el.border_color(C.violet)).on_click((_event, cx) => { this[group] = value; cx.notify(); });
++    const counts = STATES.map(state => ({ ...state, count: fleet.filter(a => a.status === state.key).length }));
++    const metric = (label, n, color = C.ink) => v_flex().flex_1().min_w(0).px(10).py(7).gap(3)
++      .rounded(6).border(1).border_color(C.line).bg(C.bg)
++      .child(div().text_size(10).text_color(C.muted).truncate().child(label))
++      .child(div().text_size(22).font_semibold().text_color(n ? color : C.muted).child(String(n)));
++    const summary = v_flex().flex_none().px(24).py(13).gap(10).bg(C.white).border_b(1).border_color(C.line)
++      .child(h_flex().items_center().gap(10)
++        .child(div().text_size(19).font_semibold().text_color(C.ink).child("Agent Fleet Board"))
++        .child(div().text_size(12).text_color(C.muted).child("Global operations"))
++        .child(div().flex_1()).child(dot(fleet.length ? "#39a380" : C.muted, 6))
++        .child(div().text_size(11).text_color(C.muted).child(fleet.length ? "Live Herdr status" : "No agents reporting")))
++      .child(h_flex().gap(7).children([
++        metric("Spaces", scoped.length), metric("Tabs", scoped.reduce((n, s) => n + s.tabs.length, 0)),
++        metric("Agents", fleet.length), ...counts.map(s => metric(s.label, s.count, s.color))
++      ]))
++      .child(h_flex().gap(6).items_center()
++        .child(control("scope", "all", "All spaces")).child(control("scope", "core", "Core"))
++        .child(control("scope", "secondary", "Secondary")).child(div().w(1).h(20).bg(C.line))
++        .child(control("filter", "all", "All agents")).child(control("filter", "blocked", "Needs you"))
++        .child(control("filter", "active", "Active")).child(control("filter", "finished", "Finished"))
++        .child(div().flex_1()).child(div().text_size(10).text_color(C.muted).child("Select an agent to focus")));
+     setAgentOrder(STATES.flatMap(s => list.filter(a => a.status === s.key).map(a => a.address)));
+-    return h_flex().size_full().px(24).py(17).gap(16).bg(C.bg).children(STATES.map(state => {
+-      const cards = list.filter(a => a.status === state.key);
++    const columns = h_flex().flex_1().min_h(0).px(24).py(14).gap(14).bg(C.bg).children(visibleStates.map(state => {
++      const cards = fleet.filter(a => a.status === state.key);
+       return v_flex().flex_1().min_w(0).h_full().gap(9)
+-        .child(h_flex().h(27).flex_none().items_center().gap(8).px(3)
++        .child(h_flex().h(28).flex_none().items_center().gap(8).px(7).rounded(5).bg(state.wash)
+           .child(dot(state.color, 8)).child(div().text_size(13).font_semibold().text_color(C.ink).child(state.label))
+-          .child(div().px(6).py(2).rounded(4).bg(state.wash).text_size(10).text_color(state.color).child(String(cards.length)))
+-          .child(div().flex_1()).child(div().text_color("#a6adba").text_size(17).child("+")))
+-        .child(v_flex().flex_1().min_h(0).overflow_y_scrollbar().gap(9).children(cards.map(a => this.card(a, state))));
++          .child(div().flex_1()).child(div().text_size(12).font_semibold().text_color(state.color).child(String(cards.length))))
++        .child(v_flex().flex_1().min_h(0).overflow_y_scrollbar().gap(9).children(cards.map(a => this.card(a, state)))
++          .when(!cards.length, el => el.child(div().p(12).rounded(6).border(1).border_color(C.line)
++            .text_color(C.muted).text_size(11).child(fleet.length ? "No agents in this state" : "No reports in this scope"))));
+     }));
++    return v_flex().size_full().child(summary).child(columns);
+   }
+ }

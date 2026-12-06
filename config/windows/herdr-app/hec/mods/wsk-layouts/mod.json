@@ -1,0 +1,9 @@
+{
+  "place": "none",
+  "title": "Cockpit layouts",
+  "overlay": {
+    "kind": "dialog",
+    "width": 410,
+    "height": 490
+  }
+}
