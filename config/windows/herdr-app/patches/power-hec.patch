@@ -1,0 +1,298 @@
+--- a/packages/agent-usage/mods/agent-usage/main.js
++++ b/packages/agent-usage/mods/agent-usage/main.js
+@@ -45,7 +45,7 @@
+ const HERE = () => `${appHome()}/mods/agent-usage`;
+ const SNAPSHOT = () => `${home()}/.local/state/herdr-usage/view.json`;
+ const SNAPSHOT_V = 6;
+-const collectDevcontainers = () => shared("agent-usage.collectDevcontainers") !== false;
++const collectDevcontainers = () => shared("agent-usage.collectDevcontainers") === true;
+ const SETTINGS_MOD = "powertools-settings";
+ const SPINNER = "mods/workspace-chrome/spinner.svg";
+ // Collected again while open, only while Herdr is the active app: every EVERY, or every
+@@ -212,6 +212,7 @@
+     }
+     // Kept: after an `await`, props() may answer for another copy.
+     this.overlay = props()?.overlay ?? null;
++    this.hec = role === "hec";
+     this.handle = cx.focus_handle();
+     this.handle.focus();
+     // The lists that scroll inside the body: contain() reads them.
+@@ -246,7 +247,7 @@
+     this.hoverRuler = null; // the ruler whose segment is under the pointer
+     this.hoverDay = null;   // an index in the calendar
+     this.hoverWeek = null;  // an earlier week under the pointer: { agent, resets, peak }
+-    this.open = false;      // the projects list shows all of them
++    this.open = this.hec;   // show full project detail in HEC, keep compact dialog default
+     this.rise = "wait";     // the bars' one rise: wait, start, go, done
+     this.lastCollect = 0;
+     this.drawMost = 0;
+@@ -367,7 +368,8 @@
+         if (a.machine === null) { if (error) failed = error; }
+         else status.push({ name: a.machine, ok: Boolean(doc), error });
+       }
+-      if (failed) { this.failed = failed; return; }
++      if (failed && docs.length === 0) { this.failed = failed; return; }
++      if (failed) status.push({ name: "Windows host", ok: false, error: failed });
+       const tParse = Date.now();
+       const now = Date.now();
+       const data = prepare(docs, now);
+@@ -1277,13 +1279,13 @@
+       line.child(big);
+       const [i, o, w, r] = fig.tok;
+       const part = (v, words) => h_flex().gap(4).child(div().font_family(MONO).child(tokens(v))).child(div().text_color(t.muted).child(words));
+-      if (lay.W >= TOOLBAR_SPLIT) line.child(h_flex().gap(12).items_center().text_size(12).child(part(i, "input")).child(part(o, "output")).child(part(w, "cache write")).child(part(r, "cache read")));
++      if (!this.hec && lay.W >= TOOLBAR_SPLIT) line.child(h_flex().gap(12).items_center().text_size(12).child(part(i, "input")).child(part(o, "output")).child(part(w, "cache write")).child(part(r, "cache read")));
+     } else if (rv?.empty) line.child(div().text_color(t.muted).child(range.empty));
+     line.child(div().flex_1());
+     if (fig && fig.cost > 0) {
+       line.child(h_flex().gap(5).items_baseline().text_color(t.muted)
+         .child(div().font_family(MONO).text_size(BODY).text_color(t.foreground).child(money(fig.cost, fig.est)))
+-        .child(div().child("at API prices")));
++        .child(div().child(this.hec?"API equivalent":"at API prices")));
+     }
+     if (!hb && !hp) {
+       const away = (this.snap?.machines ?? []).filter((m) => !m.ok).map((m) => this.machineName(m.name));
+@@ -1409,14 +1411,14 @@
+   middle(t, rv, lay) {
+     const el = v_flex().id("usage-middle").w(lay.three ? "36%" : "50%").min_w(0).h_full().pl(16).pr(lay.three ? 16 : PAD).pt(14).overflow_hidden();
+     if (!rv) return el;
+-    el.child(this.bars(t, rv));
++    el.child(this.bars(t, rv, lay));
+     if (this.snap?.hasTop) {
+       el.child(div().h(12).flex_none());
+       // "All" has no sessions older than the collector's 31 days.
+       el.child(this.title(rv.id === "all" ? "Biggest sessions, last 31 days" : "Biggest sessions", null, t));
+       if (!rv.biggest?.length) el.child(div().h(ROW_H).text_size(BODY).text_color(t.dim).child("None in this range"));
+       // As many whole rows as the column holds under the bars, SESSION_GAP apart.
+-      const left = lay.lower - 14 - (BARS_H + 16 + (rv.older ? 19 : 0)) - 12 - 28 - 4;
++      const left = lay.lower - 14 - (lay.barsH + 16 + (rv.older ? 19 : 0)) - 12 - 28 - 4;
+       const room = Math.floor((left + SESSION_GAP) / (SESSION_H + SESSION_GAP));
+       const now = Date.now();
+       const today = localMidnight(now), yesterday = localMidnight(today - 12 * HOUR_MS);
+@@ -1439,27 +1441,27 @@
+     return el;
+   }
+
+-  bars(t, rv) {
++  bars(t, rv, lay) {
+     const range = RANGES.find((r) => r.id === rv.id);
+     const el = v_flex().flex_none();
+-    if (rv.empty) return el.child(div().h(BARS_H + 16).flex().items_center().text_size(BODY).text_color(t.muted).child(range.empty));
++    if (rv.empty) return el.child(div().h(lay.barsH + 16).flex().items_center().text_size(BODY).text_color(t.muted).child(range.empty));
+     const order = rv.segKeys ?? [];
+     // The tallest bar reaches the top; faint lines at round amounts under it.
+     const scaleTop = rv.most || 1;
+     const step = niceStep(scaleTop);
+-    const area = div().relative().h(BARS_H).flex_none();
++    const area = div().relative().h(lay.barsH).flex_none();
+     for (let k = 1; k <= 3; k++) {
+-      const yy = BARS_H - k * step / scaleTop * BARS_H;
++      const yy = lay.barsH - k * step / scaleTop * lay.barsH;
+       if (yy < 6) continue;
+       area.child(div().absolute().left(BAR_GUTTER).right(0).top(yy).h(1).bg(fade(t.border, 0.5)));
+       area.child(div().absolute().left(0).top(yy - 8).w(BAR_GUTTER - 8).text_right().whitespace_nowrap().text_size(LABEL).text_color(t.dim).font_family(MONO).child(tokens(k * step)));
+     }
+-    area.child(div().absolute().left(BAR_GUTTER).right(0).top(BARS_H).h(1).bg(t.border));
++    area.child(div().absolute().left(BAR_GUTTER).right(0).top(lay.barsH).h(1).bg(t.border));
+     const rising = this.rise === "start" || this.rise === "go";
+     const flat = this.rise === "start";
+     const n = rv.bars.length;
+     const gap = n <= 10 ? 6 : n <= 31 ? 3 : 2;
+-    const bars = h_flex().absolute().left(BAR_GUTTER).right(0).top(0).h(BARS_H).items_end();
++    const bars = h_flex().absolute().left(BAR_GUTTER).right(0).top(0).h(lay.barsH).items_end();
+     const labels = h_flex().h(16).ml(BAR_GUTTER);
+     rv.bars.forEach((b, i) => {
+       // The last bar (today, this hour, this week) is not over yet: drawn lighter.
+@@ -1469,7 +1471,7 @@
+       for (let s = b.segs.length - 1; s >= 0; s--) {
+         const v = b.segs[s];
+         if (!v) continue;
+-        const h = v / scaleTop * BARS_H;
++        const h = v / scaleTop * lay.barsH;
+         if (h < 0.5) continue;
+         const key = s < order.length ? order[s] : null;
+         const lit = this.isLit(key);
+@@ -1725,12 +1727,13 @@
+       const hw = this.hoverWeek;
+       const said = hw ? `${groups.length > 1 ? `${AGENTS[hw.agent]}, ` : ""}${weekSpan(hw.resets)}: ${hw.peak >= 100 ? "ran dry" : `${Math.round(hw.peak)}%`}` : null;
+       ew = v_flex().flex_1().min_w(0).child(this.title("Earlier weeks", said, t));
+-      const h = groups.length === 1 ? 2 * EARLIER_H + 8 : EARLIER_H;
++      const baseH = lay.roomy ? 64 : EARLIER_H;
++      const h = groups.length === 1 ? 2 * baseH + 8 : baseH;
+       // One pitch for both rows, from the room between the label and the percentage and the
+       // longer row, so the rows' weeks line up from the newest.
+       const areaW = Math.max(EARLIER_PITCH_MIN, lay.earlierW - EARLIER_LABEL - 8 - 6 - EARLIER_PCT);
+       const most = Math.min(Math.max(...groups.map(([, e]) => e.length)), Math.floor(areaW / EARLIER_PITCH_MIN));
+-      const pitch = Math.min(areaW / most, EARLIER_BAR_MAX / 0.7);
++      const pitch = Math.min(areaW / most, (lay.roomy ? 24 : EARLIER_BAR_MAX) / 0.7);
+       groups.forEach(([agent, earlier], i) => ew.child(this.earlierWeeks(t, agent, earlier.slice(-most), h, pitch).when(i > 0, (d) => d.mt(8))));
+     }
+     if (lay.yearOne) {
+@@ -1748,7 +1751,7 @@
+   // has a cap in the foreground color on its bar, so it doesn't differ from a tight one by color
+   // alone. The pointer on a week names it in the title (hoverWeek).
+   earlierWeeks(t, agent, shown, h, pitch) {
+-    const bw = Math.max(4, Math.min(EARLIER_BAR_MAX, Math.round(pitch * 0.7)));
++    const bw = Math.max(4, Math.min(this.hec ? 24 : EARLIER_BAR_MAX, Math.round(pitch * 0.7)));
+     // Each week a bar on a track of the full height, so a low week reads as low.
+     const area = div().relative().h(h).w(Math.ceil(shown.length * pitch)).flex_none();
+     shown.forEach((wk, i) => {
+@@ -1796,14 +1799,15 @@
+     const n = this.snap ? this.reading().rulers.length : 2;
+     const rulersH = n ? n * RULER_H + (n - 1) * RULER_GAP : NAME_H;
+     const earlier = this.earlierGroups().length > 0;
+-    const yearOne = W >= YEAR_ONE_ROW;
++    const roomy = this.hec && H > 1300;
++    const yearOne = !roomy && W >= YEAR_ONE_ROW;
+     const inner = W - 2 * PAD;
+     const calRoom = inner - YEAR_LABELS - (yearOne ? YEAR_GAP + RECORDS_W + (earlier ? YEAR_GAP + EARLIER_W_MIN : 0) : 0);
+-    const pitch = clamp(Math.floor(calRoom / YEAR_WEEKS), PITCH_MIN, PITCH_MAX);
++    const pitch = clamp(Math.floor(calRoom / YEAR_WEEKS), PITCH_MIN, roomy ? 19 : PITCH_MAX);
+     const calW = YEAR_LABELS + YEAR_WEEKS * pitch + 2 * CELL_GAP;
+     const earlierW = yearOne ? inner - calW - YEAR_GAP - RECORDS_W - YEAR_GAP : inner - RECORDS_W - YEAR_GAP;
+     const yearH = 1 + 10 + 15 + 7 * pitch + 5 + 14 + 10 + (yearOne ? 0 : 14 + 28 + 3 * ROW_H);
+-    const three = W >= THREE_COLUMNS;
++    const three = !roomy && W >= THREE_COLUMNS;
+     const burn = this.burnLines();
+     const stackNotes = W < WIDE_CHARTS && this.reading().verdicts.length > 1;
+     const headlineH = stackNotes ? STACKED_HEADLINE_H : HEADLINE_H;
+@@ -1817,7 +1821,12 @@
+       chart = clamp(H - one - 6, CHART_MIN, CHART_MAX - 20);
+       lower = LOWER_MIN;
+     }
+-    return { W, H, stackNotes, headlineH, wide: W >= WIDE_CHARTS, three, yearOne, pitch, earlierW, chart, lower, burn };
++    if (roomy) {
++      chart = clamp(H * .22, 250, 520);
++      lower = clamp(H * .30, 470, 740);
++    }
++    const barsH = roomy ? clamp(H * .12, 180, 300) : BARS_H;
++    return { W, H, roomy, barsH, stackNotes, headlineH, wide: W >= WIDE_CHARTS, three, yearOne, pitch, earlierW, chart, lower, burn };
+   }
+
+   // Burning now's lines, the same for every chart: as many as the fuller agent has (its rows and
+@@ -1838,6 +1847,20 @@
+     const el = this.draw(cx);
+     this.drawMost = Math.max(this.drawMost, Date.now() - t0);
+     return el;
++  }
++
++  section(t,label) {
++    return div().px(PAD).pt(14).pb(8).text_size(15).font_semibold().text_color(t.foreground).child(label);
++  }
++
++  summary(t,rv) {
++    const [i,o,w,r]=rv.tokens;
++    const metric=(label,value)=>v_flex().flex_1().min_w(0).gap(4).p(12).rounded(6).bg(t.surface).border(1).border_color(t.border)
++      .child(div().text_size(LABEL).text_color(t.muted).child(label))
++      .child(div().font_family(MONO).text_size(23).font_semibold().child(value));
++    return v_flex().px(PAD).py(10).gap(8)
++      .child(h_flex().gap(8).child(metric("Input",tokens(i))).child(metric("Output",tokens(o))).child(metric("Cache write",tokens(w))).child(metric("Cache read",tokens(r))))
++      .child(div().text_size(LABEL).text_color(t.dim).child("API equivalent is a reference valuation, not actual subscription expenditure."));
+   }
+
+   draw(cx) {
+@@ -1866,16 +1889,21 @@
+           .child("Try again")));
+     }
+     // Zone one: will it last.
++    if(this.hec) body.child(this.section(t,"01 · Capacity & forecast"));
+     body.child(this.headline(t, lay));
+     body.child(this.rulers(t));
+     body.child(this.charts(t, lay));
+     // Zone two: where it went. Three columns, or two with Models and Machines under them.
+-    const two = v_flex().flex_none().pt(10).border_t(1).border_color(t.border).child(this.toolbar(t, rv, range, lay));
++    const two = v_flex().flex_none().pt(10).border_t(1).border_color(t.border);
++    if(this.hec)two.child(this.section(t,"02 · Consumption analytics"));
++    two.child(this.toolbar(t, rv, range, lay));
++    if(this.hec && rv && !rv.empty)two.child(this.summary(t,rv));
+     const top = h_flex().flex_none().h(lay.lower).child(this.projects(t, rv, lay)).child(this.middle(t, rv, lay));
+     if (lay.three) two.child(top.child(this.models(t, rv, lay)));
+     else two.child(top).child(h_flex().flex_none().items_start().pb(12).child(this.models(t, rv, lay)).child(this.machines(t, rv, false)));
+     body.child(two);
+     // Zone three: the year.
++    if(this.hec)body.child(this.section(t,"03 · Activity history"));
+     body.child(this.year(t, lay));
+     this.build(cx);
+     return root.child(body);
+--- a/packages/agent-usage/mods/agent-usage/glance.js
++++ b/packages/agent-usage/mods/agent-usage/glance.js
+@@ -18,12 +18,14 @@
+ import { fromCache, codexLast, codexPick, sampledCodexWeek, widgetRows, widgetForecast, levelColor } from "./limits.js";
+ import { WEEK_MS } from "./pace.js";
+
+-const CACHE = () => `${home()}/.claude/statusline/.usage-cache.json`;
+-const COLLECT = () => `${appHome()}/mods/agent-usage/collect.mjs`;
++const WSL = () => app()?.platform === "windows";
++const remote = () => WSL() ? { on: @WSL_MACHINE@ } : {};
++const CACHE = () => WSL() ? (@WSL_HOME@ + "/.claude/statusline/.usage-cache.json") : `${home()}/.claude/statusline/.usage-cache.json`;
++const COLLECT = () => WSL() ? (@WSL_APP_ROOT@ + "/mods/agent-usage/collect.mjs") : `${appHome()}/mods/agent-usage/collect.mjs`;
+ // The limits step waits for the state folder's lock while a collection holds it (up to 15 s).
+ const LIMITS_TIMEOUT = 20_000;
+ const SNAPSHOT = () => `${home()}/.local/state/herdr-usage/view.json`;
+-const CODEX_SESSIONS = () => `${home()}/.codex/sessions`;
++const CODEX_SESSIONS = () => WSL() ? (@WSL_HOME@ + "/.codex/sessions") : `${home()}/.codex/sessions`;
+ const DASHBOARD_LIMITS = "agent-usage.limits";
+ const TICK = 60_000;
+ const CODEX_EVERY = 5 * 60_000;
+@@ -148,7 +150,7 @@
+   // window, fromCache).
+   async readClaude() {
+     try {
+-      const r = await exec("node", [COLLECT(), "--limits"], { timeout: LIMITS_TIMEOUT });
++      const r = await exec("node", [COLLECT(), "--limits"], { timeout: LIMITS_TIMEOUT, ...remote() });
+       const c = r.code === 0 ? JSON.parse(r.stdout)?.limits?.claude : undefined;
+       if (c === null) return null;
+       if (c && typeof c === "object") {
+@@ -157,11 +159,11 @@
+       }
+     } catch {}
+     let reading, at = null;
+-    try { reading = fromCache(await readTextFile(CACHE())); } catch {}
++    try { reading = fromCache(await readTextFile(CACHE(), remote())); } catch {}
+     if (!reading) return null;
+     try {
+-      const mac = app()?.platform !== "linux";
+-      const r = await exec("stat", mac ? ["-f", "%m", CACHE()] : ["-c", "%Y", CACHE()], { timeout: 5000 });
++      const mac = !WSL() && app()?.platform !== "linux";
++      const r = await exec("stat", mac ? ["-f", "%m", CACHE()] : ["-c", "%Y", CACHE()], { timeout: 5000, ...remote() });
+       const s = Number(r.stdout.trim());
+       if (r.code === 0 && Number.isFinite(s)) at = s * 1000;
+     } catch {}
+@@ -172,7 +174,7 @@
+   async readCodex() {
+     let file = null, snap = shared(DASHBOARD_LIMITS)?.codex ?? null;
+     try {
+-      const r = await exec("sh", ["-c", CODEX_READ, "sh", CODEX_SESSIONS()], { timeout: 5000 });
++      const r = await exec("sh", ["-c", CODEX_READ, "sh", CODEX_SESSIONS()], { timeout: 5000, ...remote() });
+       if (r.code === 0 && r.stdout.trim()) file = codexLast(r.stdout);
+     } catch {}
+     if (!snap) {
+--- a/packages/hide-names/mods/tabs-names/main.js
++++ b/packages/hide-names/mods/tabs-names/main.js
+@@ -49,7 +49,7 @@
+
+ function savedPanels() {
+   try {
+-    const panels = JSON.parse(localStorage.getItem("panels") ?? "{}");
++    const panels = JSON.parse(localStorage.getItem("hec-power-panels") ?? "{}");
+     if (panels && typeof panels === "object" && !Array.isArray(panels)) return panels;
+   } catch {}
+   return {};
+@@ -122,7 +122,7 @@
+   savePanel(space, value) {
+     const panels = savedPanels();
+     if (checking() || panels[space] === value) return;
+-    localStorage.setItem("panels", JSON.stringify({ ...panels, [space]: value }));
++    localStorage.setItem("hec-power-panels", JSON.stringify({ ...panels, [space]: value }));
+   }
+
+   // names: back-and-forward puts a step's panel back 300 ms after its space switch; the 1 s
+@@ -272,7 +272,7 @@
+       const switching = this.space !== undefined;
+       this.space = space.id;
+       this.pending = null;
+-      const want = enabled.includes(stored) ? stored : null;
++      const want = stored === undefined && enabled.includes("changes") ? "changes" : enabled.includes(stored) ? stored : null;
+       if (switching && want !== now) {
+         this.showPanel(want, cx);
+         return;

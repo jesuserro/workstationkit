@@ -1,0 +1,149 @@
+{
+  "id": "root",
+  "type": "row",
+  "titlebar": "system",
+  "traffic_lights": [
+    12,
+    16
+  ],
+  "background": "canvas",
+  "terminal_padding": [
+    14,
+    12
+  ],
+  "divider": {
+    "width": 1,
+    "color": "border"
+  },
+  "children": [
+    {
+      "id": "sidebar",
+      "type": "column",
+      "size": {
+        "px": 340
+      },
+      "min": 44,
+      "max": 480,
+      "background": "chrome",
+      "resizable": true,
+      "children": [
+        {
+          "id": "brand",
+          "type": "block",
+          "size": {
+            "px": 46
+          },
+          "window_drag": true,
+          "content": {
+            "mod": "workspace-chrome"
+          }
+        },
+        {
+          "id": "spaces",
+          "type": "block",
+          "min": 90,
+          "content": {
+            "mod": "spaces"
+          },
+          "size": {
+            "px": 470
+          }
+        },
+        {
+          "id": "health-details",
+          "type": "block",
+          "size": {
+            "weight": 1
+          },
+          "content": {
+            "mod": "wsk-health",
+            "props": {
+              "role": "sidebar"
+            }
+          }
+        },
+        {
+          "id": "system-monitor",
+          "type": "block",
+          "size": {
+            "px": 90
+          },
+          "content": {
+            "mod": "monitor"
+          }
+        },
+        {
+          "id": "sidebar-footer",
+          "type": "block",
+          "size": {
+            "px": 69
+          },
+          "content": {
+            "mod": "workspace-chrome",
+            "props": {
+              "footer": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "work",
+      "type": "column",
+      "resizable": false,
+      "children": [
+        {
+          "id": "wsk-layout-chrome",
+          "type": "row",
+          "size": {
+            "px": 42
+          },
+          "children": [
+            {
+              "id": "wsk-layout-selector",
+              "type": "block",
+              "size": {
+                "px": 138
+              },
+              "content": {
+                "mod": "wsk-layouts"
+              }
+            },
+            {
+              "id": "tabs",
+              "type": "block",
+              "window_drag": true,
+              "content": {
+                "mod": "tabs"
+              }
+            }
+          ]
+        },
+        {
+          "id": "workstation-health",
+          "type": "block",
+          "size": {
+            "weight": 1
+          },
+          "content": {
+            "mod": "wsk-health"
+          }
+        },
+        {
+          "id": "status",
+          "type": "block",
+          "size": {
+            "px": 28
+          },
+          "content": {
+            "mod": "workspace-status"
+          }
+        }
+      ]
+    }
+  ],
+  "cloned_from": {
+    "name": "main",
+    "version": "0.1.18"
+  }
+}

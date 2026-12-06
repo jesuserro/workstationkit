@@ -14,6 +14,9 @@ import tarfile
 import tempfile
 
 ASSETS = Path(__file__).resolve().parents[1] / "config/windows/herdr-app"
+HEC = ASSETS / "hec"
+HEC_LAYOUTS = ("capacity", "metro", "mission-control", "herdr-powertools", "herdr-t3",
+               "board", "resource-economy", "knowledge", "operations-lab")
 LAYOUTS = ("capacity", "metro", "supervision", "mission-control")
 CAPACITY_LABS = ("operations-lab", "git-history-lab")
 LAUNCHERS = ("Herdr - Capacity.cmd", "Herdr-Capacity.ps1")
@@ -170,7 +173,7 @@ def upgrade_cockpit(app, backup, machine, dry_run):
     apply({"app": app}, backup, {("app", name): data for name, data in payload.items()}, dry_run)
 
 
-def render(stage, app_root, machine, local, usage_bar):
+def render(stage, app_root, machine, local, usage_bar, *, reconcile=False):
     pins = json.loads((ASSETS / "sources.json").read_text())
     payload = {}
     mods_paths = {
@@ -185,36 +188,72 @@ def render(stage, app_root, machine, local, usage_bar):
         patches = sorted((ASSETS / "patches").glob(f"{key}-*.patch"))
         if patches:
             git("-C", source, "apply", "--", *patches)
-        mods = source / (pin["mods"] if "mods" in pin else mods_paths[key])
-        for file in sorted(mods.rglob("*")):
-            if not file.is_file() or ("mods" in pin and file.name in {".gitignore", "settings.example.json"}):
-                continue
-            data = file.read_bytes()
-            if file.suffix == ".js":
-                data = bind(data, app_root, machine)
-            payload["mods/" + file.relative_to(mods).as_posix()] = data
-        for notice in ("LICENSE", "NOTICE.md", "THIRD_PARTY_NOTICES.md"):
+        directories = pin.get("mods", mods_paths.get(key))
+        if isinstance(directories, str):
+            directories = [directories]
+        for directory in directories:
+            mods = source / directory
+            for file in sorted(mods.rglob("*")):
+                if (not file.is_file() or file.name in {".gitignore", "settings.example.json"}
+                        or file.name.endswith((".test.js", ".test.mjs"))):
+                    continue
+                data = file.read_bytes()
+                if file.suffix == ".js":
+                    data = bind(data, app_root, machine)
+                    data = data.replace(b"@WSL_HOME@", json.dumps(str(Path.home())).encode())
+                relative = "mods/" + file.relative_to(mods).as_posix()
+                if relative in payload:
+                    raise ValueError(f"Multiple sources supply {relative}")
+                payload[relative] = data
+        for notice in ("LICENSE", "NOTICE", "NOTICE.md", "THIRD_PARTY_NOTICES.md"):
             if (source / notice).is_file():
                 payload[f"workstationkit-licenses/{key}/{notice}"] = (source / notice).read_bytes()
 
-    for name in (*LAYOUTS, *CAPACITY_LABS):
+    for name in (*HEC_LAYOUTS, "supervision", "git-history-lab"):
+        if reconcile and name not in HEC_LAYOUTS:
+            continue
         relative = f"layouts/{name}.json"
-        source = stage / "metro" if name == "metro" else ASSETS
+        source = HEC if name in HEC_LAYOUTS else ASSETS
         layout = json.loads((source / relative).read_text())
-        if name == "metro":
-            layout["titlebar"] = "system"
-            layout.pop("preview", None)
-            for mod in ("changes", "files"):
-                layout["children"].append({
-                    "id": f"metro-{mod}-panel", "type": "block",
-                    "content": {"mod": mod}, "size": {"px": 368},
-                })
         transform_layout(layout, usage_bar)
         payload[relative] = json_bytes(add_layout_selector(layout))
     payload.update(cockpit_assets(app_root, machine))
+    for file in sorted((HEC / "mods").glob("*/*")):
+        data = bind(file.read_bytes(), app_root, machine)
+        data = data.replace(b"@WSL_REPO@", json.dumps(str(ASSETS.parents[2])).encode())
+        payload[file.relative_to(HEC).as_posix()] = data
+    folder = ASSETS / "agent-processes"
+    original = checked_path(app_root, "mods/agents/main.js").read_bytes()
+    payload.update({
+        "mods/wsk-agents/main.js": patch_native_agents(original),
+        "mods/wsk-agents/mod.json": b'{"place":"none","title":"Agents"}\n',
+        "mods/wsk-agents/wsk-fallback.js": (folder / "fallback.js").read_bytes(),
+        "mods/wsk-agents/wsk-presence.js": bind((folder / "presence.js").read_bytes(), app_root, machine),
+        "mods/wsk-agents/native_agent_status.py": (folder / "native_agent_status.py").read_bytes(),
+    })
     payload.update(local_ci_mod(app_root, machine))
-    for name in ("keys.json", "settings.json"):
-        payload[name] = (ASSETS / name).read_bytes()
+    keys = json.loads((HEC / "keys.json").read_bytes())
+    if reconcile:
+        # Leave an independently managed local OpenCode provider fallback in place.
+        if checked_path(app_root, "mods/opencode-usage/go-quota.mjs").is_file():
+            payload = {name: data for name, data in payload.items()
+                       if not name.startswith("mods/opencode-usage/")}
+        current = json.loads(read(checked_path(app_root, "keys.json")) or b"{}")
+        for scope, bindings in keys.items():
+            if scope in ("layout:omarchy", "mod:over9k-switcher", "terminal"):
+                continue
+            target = current.setdefault(scope, {})
+            for key, value in bindings.items():
+                if scope != "global" or value == "mod.open:wsk-layouts" or (
+                    value.startswith("layout.switch:") and value.split(":", 1)[1] in HEC_LAYOUTS
+                ):
+                    target[key] = value
+                elif not value.startswith("layout.switch:"):
+                    target.setdefault(key, value)
+        keys = current
+    else:
+        payload["settings.json"] = (ASSETS / "settings.json").read_bytes()
+    payload["keys.json"] = json_bytes(keys)
     return payload
 
 
@@ -550,10 +589,16 @@ def upgrade_agents(app, backup, machine, dry_run):
     apply({"app": app}, backup, payload, dry_run)
 
 
-def require_clean_baseline(app):
+def require_clean_baseline(app, *, usage_bar=False):
     capacity = read(checked_path(app, "layouts/capacity.json"))
     fallback = checked_path(app, "mods/opencode-usage/go-quota.mjs")
-    if fallback.exists() or (capacity and "usage-bar" in layout_mods(json.loads(capacity))):
+    personal = False
+    if capacity:
+        installed = json.loads(capacity)
+        if "usage-bar" in layout_mods(installed):
+            managed = json.loads((HEC / "layouts/capacity.json").read_bytes())
+            personal = not usage_bar or installed != managed
+    if fallback.exists() or personal:
         raise ValueError("Installed personal Capacity detected. Use adopt and verify-adoption.")
     validate_baseline_settings(read(checked_path(app, "settings.json")))
 
@@ -580,7 +625,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("dry-run", "apply", "rollback", "adopt", "verify-adoption",
                                            "restore-dry-run", "restore", "local-ci-dry-run", "local-ci-apply", "agents-dry-run", "agents-apply",
-                                           "cockpit-dry-run", "cockpit-apply"))
+                                           "cockpit-dry-run", "cockpit-apply", "hec-dry-run", "hec-apply"))
     parser.add_argument("--app-root", required=True, type=Path)
     parser.add_argument("--start-menu", type=Path)
     parser.add_argument("--snapshot", type=Path, help="Private approved snapshot directory")
@@ -630,21 +675,25 @@ def main():
                 roots["notifier"] = args.notifier_dir.resolve()
             rollback(roots, args.backup.resolve())
             return
-        if args.start_menu is None or args.backup is None:
+        reconcile = args.action in ("hec-dry-run", "hec-apply")
+        if (args.start_menu is None and not reconcile) or args.backup is None:
             parser.error("--start-menu and --backup are required for the clean-install profile.")
-        menu = args.start_menu.resolve()
-        roots = {"app": app, "menu": menu}
+        menu = args.start_menu.resolve() if args.start_menu else None
+        roots = {"app": app}
+        if menu is not None:
+            roots["menu"] = menu
         if args.notifier_dir is not None:
             roots["notifier"] = args.notifier_dir.resolve()
             if roots["notifier"].is_relative_to(app) or app.is_relative_to(roots["notifier"]):
                 raise ValueError("Keep the notifier directory separate from the App home.")
         backup = args.backup.resolve()
-        if app.is_relative_to(menu) or menu.is_relative_to(app):
+        if menu is not None and (app.is_relative_to(menu) or menu.is_relative_to(app)):
             raise ValueError("App and Start menu directories must be separate.")
         if args.action == "rollback":
             rollback(roots, backup)
             return
-        require_clean_baseline(app)
+        if not reconcile:
+            require_clean_baseline(app, usage_bar=args.keep_usage_bar)
         if not args.wsl_machine or not args.wsl_machine.strip() or not re.fullmatch(r"[^\x00-\x1f]{1,128}", args.wsl_machine):
             raise ValueError("Supply the exact Herdr WSL machine name.")
         if args.keep_usage_bar and not checked_path(roots["app"], "mods/usage-bar/mod.json").is_file():
@@ -652,13 +701,17 @@ def main():
         keys = json.loads((ASSETS / "sources.json").read_text())
         local = {key: args.sources / key for key in keys} if args.sources else {}
         with tempfile.TemporaryDirectory() as temporary:
+            usage_bar = args.keep_usage_bar or (reconcile and
+                                                 checked_path(app, "mods/usage-bar/mod.json").is_file())
             payload = {("app", name): data for name, data in
-                       render(Path(temporary), roots["app"], args.wsl_machine, local, args.keep_usage_bar).items()}
-            payload.update({("menu", name): (ASSETS / name).read_bytes() for name in LAUNCHERS})
+                       render(Path(temporary), app, args.wsl_machine, local, usage_bar,
+                              reconcile=reconcile).items()}
+            if menu is not None:
+                payload.update({("menu", name): (ASSETS / name).read_bytes() for name in LAUNCHERS})
             if "notifier" in roots:
                 payload.update({("notifier", name): data for name, data in
                                 notifier_payload(roots["app"], args.wsl_distro or args.wsl_machine).items()})
-            apply(roots, backup, payload, dry_run=args.action == "dry-run")
+            apply(roots, backup, payload, dry_run=args.action in ("dry-run", "hec-dry-run"))
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Herdr profile: {error}\n")
 

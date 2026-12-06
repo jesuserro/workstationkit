@@ -77,5 +77,66 @@
       "mods/monitor"
     ],
     "mods": "mods"
+  },
+  "t3": {
+    "url": "https://github.com/JinJieBeWater/herdr-t3.git",
+    "revision": "f23efd312e7a49d9a70a60e65e2f9d0e1c6b0ed2",
+    "license": "Apache-2.0",
+    "paths": [
+      "LICENSE",
+      "mods"
+    ],
+    "mods": [
+      "mods"
+    ]
+  },
+  "power": {
+    "url": "https://github.com/stefanoginella/herdr-powertools.git",
+    "revision": "7fd433c3b2514e5e7c6a2642b7190592fe3da21a",
+    "license": "Apache-2.0",
+    "paths": [
+      "LICENSE",
+      "NOTICE",
+      "packages/agent-usage/mods",
+      "packages/back-and-forward/mods",
+      "packages/file-editor/mods",
+      "packages/file-explorer/mods",
+      "packages/git-diff/mods",
+      "packages/git-panel/mods",
+      "packages/go-to-file/mods",
+      "packages/hide-names/mods",
+      "packages/mark-agents-unread/mods",
+      "packages/powertools-settings/mods",
+      "packages/project-search/mods",
+      "packages/quick-actions/mods",
+      "packages/spaces-sidebar/mods"
+    ],
+    "mods": [
+      "packages/agent-usage/mods",
+      "packages/back-and-forward/mods",
+      "packages/file-editor/mods",
+      "packages/file-explorer/mods",
+      "packages/git-diff/mods",
+      "packages/git-panel/mods",
+      "packages/go-to-file/mods",
+      "packages/hide-names/mods",
+      "packages/mark-agents-unread/mods",
+      "packages/powertools-settings/mods",
+      "packages/project-search/mods",
+      "packages/quick-actions/mods",
+      "packages/spaces-sidebar/mods"
+    ]
+  },
+  "board": {
+    "url": "https://github.com/herdrdev/herdr-layout-examples.git",
+    "revision": "0ec967640bf854ffb839e9af06c1e0c328bc9815",
+    "license": "Apache-2.0",
+    "paths": [
+      "LICENSE",
+      "board/mods"
+    ],
+    "mods": [
+      "board/mods"
+    ]
   }
 }
