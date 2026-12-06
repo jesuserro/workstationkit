@@ -43,3 +43,8 @@ maintenance-dry-run:
 maintenance-reverify-chatgpt:
 	@test -n "$(WINGET_RESULTS)" || { echo 'Set WINGET_RESULTS to the WSL path of windows-winget-results.tsv'; exit 2; }
 	@powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$$(wslpath -w "$(DOTFILES_DIR)/scripts/maintenance/reverify-chatgpt.ps1")" -ResultsPath "$$(wslpath -w "$(WINGET_RESULTS)")"
+
+# Read-only, on-demand current-user storage and connector snapshot.
+.PHONY: maintenance-health
+maintenance-health:
+	@python3 "$(DOTFILES_DIR)/scripts/maintenance/storage_health.py"

@@ -300,3 +300,76 @@ def test_approved_capacity_geometry():
     assert sections["history-graph"]["content"]["mod"] == "git-graph"
     assert sections["history-graph"]["size"] == {"weight": 1}
     assert sections["work-body"]["size"] == {"weight": 1}
+
+
+def test_cockpit_upgrade_preserves_layouts_and_rolls_back(tmp_path):
+    app, backup = tmp_path / "app", tmp_path / "backup"
+    (app / "layouts").mkdir(parents=True)
+    capacity = (profile.ASSETS / "layouts/capacity.json").read_bytes()
+    for name in (*profile.LAYOUTS, *profile.CAPACITY_LABS, "timeline-lab"):
+        (app / f"layouts/{name}.json").write_bytes(capacity)
+    original_keys = b'{"global":{"ctrl-q":"app.quit"},"terminal":{"alt-f":"send:test"}}'
+    (app / "keys.json").write_bytes(original_keys)
+    (app / "shared.json").write_bytes(b"fixture runtime")
+
+    profile.upgrade_cockpit(app, backup, "Fixture Core", dry_run=True)
+    assert not backup.exists()
+    assert (app / "keys.json").read_bytes() == original_keys
+    profile.upgrade_cockpit(app, backup, "Fixture Core", dry_run=False)
+    keys = json.loads((app / "keys.json").read_bytes())
+    assert keys["terminal"] == {"alt-f": "send:test"}
+    assert keys["global"]["ctrl-q"] == "app.quit"
+    assert keys["global"]["ctrl-shift-l"] == "mod.open:wsk-layouts"
+    primary = {"f7": "metro", "f8": "capacity", "f10": "mission-control", "f11": "operations-lab"}
+    for key, layout in primary.items():
+        assert key not in keys["global"]
+        assert keys["global"][f"ctrl-shift-{key}"] == f"layout.switch:{layout}"
+
+
+    for name in ("capacity", "metro", "mission-control", "supervision", "git-history-lab", "timeline-lab"):
+        current = json.loads((app / f"layouts/{name}.json").read_bytes())
+        assert profile.add_layout_selector(current) == current
+        parent = next(
+            node for node in profile.iter_nodes(current)
+            if any(child.get("id") == "wsk-layout-chrome" for child in node.get("children", []))
+        )
+        chrome = next(child for child in parent["children"] if child["id"] == "wsk-layout-chrome")
+        selector, tabs = chrome["children"]
+        assert selector["content"] == {"mod": "wsk-layouts"}
+        parent["children"][parent["children"].index(chrome)] = {**tabs, "size": chrome["size"]}
+        assert current == json.loads(capacity)
+
+    health = json.loads((app / "layouts/operations-lab.json").read_bytes())
+    mods = set(profile.layout_mods(health))
+    assert {"monitor", "wsk-health", "wsk-layouts", "tabs"} <= mods
+    assert not {"local-ci", "pipelines", "ci-dash", "usage-bar", "opencode-usage"} & mods
+    assert b'"Fixture Core"' in (app / "mods/wsk-health/main.js").read_bytes()
+    assert (app / "mods/wsk-health/storage_health.py").is_file()
+    assert (app / "mods/wsk-health/storage-health.ps1").is_file()
+    assert (app / "shared.json").read_bytes() == b"fixture runtime"
+
+    profile.rollback({"app": app}, backup)
+    assert (app / "keys.json").read_bytes() == original_keys
+    assert not (app / "mods/wsk-layouts/main.js").exists()
+    assert all(path.read_bytes() == capacity for path in (app / "layouts").glob("*.json"))
+
+
+
+def test_capacity_requires_referenced_cockpit_mod(personal_app):
+    path = personal_app / "layouts/capacity.json"
+    layout = json.loads(path.read_bytes())
+    layout["children"].append({"content": {"mod": "wsk-layouts"}})
+    path.write_bytes(profile.json_bytes(layout))
+    with pytest.raises(ValueError, match=r"mods/wsk-layouts/main.js"):
+        profile.approved_capacity(personal_app)
+
+    files = ("main.js", "mod.json")
+    for name in files:
+        relative = f"mods/wsk-layouts/{name}"
+        target = personal_app / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((profile.ASSETS / relative).read_bytes())
+    hashes = profile.approved_capacity(personal_app)
+    for name in files:
+        relative = f"mods/wsk-layouts/{name}"
+        assert hashes[relative] == profile.digest((personal_app / relative).read_bytes())

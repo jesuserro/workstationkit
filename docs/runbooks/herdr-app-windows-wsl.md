@@ -141,14 +141,51 @@ the Windows executable path. For a nondefault App home, set Herdr's native
 launcher uses the host PowerShell execution policy. The installed PowerShell
 script travels with the Start menu entry.
 
+Click the layout name beside the tabs or press **Ctrl+Shift+L** to open
+the four-workspace chooser. Bare function keys remain available to terminal tools. Use **Ctrl+Shift+P** for the App command palette.
+The Capacity Start menu entry opens Capacity by default.
+
 | Shortcut | Layout |
 | --- | --- |
-| Ctrl+Shift+F7 | Metro |
-| Ctrl+Shift+F8 | Capacity |
-| Ctrl+Shift+F9 | Supervision |
-| Ctrl+Shift+F10 | Mission Control |
-| Ctrl+Shift+F11 | Operations Lab |
+| Ctrl+Shift+F7 | Metro · project and worktree navigation |
+| Ctrl+Shift+F8 | Capacity · terminal, quotas, Git Graph, CI and agents |
+| Ctrl+Shift+F10 | Mission Control · cross-project issues and pulls |
+| Ctrl+Shift+F11 | Health · WSL monitor and on-demand host storage snapshot |
+| Ctrl+Shift+F9 | Supervision · Over9k |
 | Ctrl+Shift+F12 | Git History Lab |
+
+Timeline Lab remains available in installed profiles through the native App
+palette or `layout.switch` with the name `timeline-lab`. Health keeps the
+`operations-lab` layout ID so existing shortcuts and layout state still resolve.
+Follow the [manual health and storage procedure](../MANUAL_MAINTENANCE.md#comprobación-preventiva-de-almacenamiento)
+for interpreting the snapshot and planning any maintenance.
+
+### Upgrade an installed cockpit
+
+Close the App. Use the existing App directory, registered WSL machine and a
+new, private backup directory. Preview with `cockpit-dry-run`, then use
+`cockpit-apply` after operator approval. The upgrade retains the installed
+layouts' panel definitions and updates their tab chrome. It replaces the
+Operations Lab layout with Health using the same ID. The backup contains the
+previous static files, including Operations Lab and the updated keybindings.
+
+```bash
+python3 scripts/herdr_app_profile.py cockpit-dry-run \
+  --app-root "$HERDR_PROFILE_APP" --wsl-machine "$HERDR_PROFILE_MACHINE" \
+  --backup "$HERDR_PROFILE_BACKUP"
+python3 scripts/herdr_app_profile.py cockpit-apply \
+  --app-root "$HERDR_PROFILE_APP" --wsl-machine "$HERDR_PROFILE_MACHINE" \
+  --backup "$HERDR_PROFILE_BACKUP"
+python3 scripts/herdr_app_profile.py rollback \
+  --app-root "$HERDR_PROFILE_APP" --backup "$HERDR_PROFILE_BACKUP"
+```
+
+On the native desktop, launch Capacity and verify the active label, all four
+picker destinations, direct keys and both Lab routes. Check Capacity quotas,
+Local CI, Agents, and equal Git Graph/terminal widths at the usual window
+sizes. Open Health, run the snapshot, confirm its host and guest readings,
+then verify the stale message and a second refresh. Also check the unavailable
+paths when using a disposable profile without Windows interop or Docker.
 
 Use Mission Control's GitHub setup on a WSL repository space to bind the
 canonical repository root and registered machine to the intended GitHub owner,
@@ -348,7 +385,7 @@ CPU/RAM. Git Graph and the terminal section share equal weights (50/50).
 The public patches make Git Graph observational, show CI runs through the
 active native `gh` identity, read GitHub pipeline status using the named WSL
 Core, and sample CPU/RAM from that Core's Linux procfs. Pipelines relies on
-native `gh` auth. Operations Lab and Git History Lab use the same staged mods.
+native `gh` auth. Health and Git History Lab reuse the staged Monitor and Git Graph respectively.
 Staging retrieves the selected trees from those revisions,
 retains upstream license and notice files, and applies the
 [profile patches](../../config/windows/herdr-app/patches). Mission Control uses

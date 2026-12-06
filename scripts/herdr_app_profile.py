@@ -119,6 +119,57 @@ def add_local_ci(layout):
     return layout
 
 
+def add_layout_selector(layout):
+    if any(node.get("id") == "wsk-layout-selector" for node in iter_nodes(layout)):
+        return layout
+    for parent in iter_nodes(layout):
+        for index, tabs in enumerate(parent.get("children", [])):
+            if tabs.get("id") != "tabs" or tabs.get("type") != "block":
+                continue
+            tabs = dict(tabs)
+            size = tabs.pop("size")
+            parent["children"][index] = {
+                "id": "wsk-layout-chrome", "type": "row", "size": size,
+                "children": [
+                    {"id": "wsk-layout-selector", "type": "block", "size": {"px": 138},
+                     "content": {"mod": "wsk-layouts"}},
+                    tabs,
+                ],
+            }
+            return layout
+    raise ValueError("Expected a tabs block for cockpit layout navigation.")
+
+
+def cockpit_assets(app, machine):
+    payload = {}
+    for mod in ("wsk-layouts", "wsk-health"):
+        for name in ("main.js", "mod.json"):
+            relative = f"mods/{mod}/{name}"
+            payload[relative] = bind((ASSETS / relative).read_bytes(), app, machine)
+    maintenance = ASSETS.parents[2] / "scripts/maintenance"
+    for name in ("storage_health.py", "storage-health.ps1"):
+        payload[f"mods/wsk-health/{name}"] = (maintenance / name).read_bytes()
+    return payload
+
+
+def upgrade_cockpit(app, backup, machine, dry_run):
+    payload = cockpit_assets(app, machine)
+    for name in (*LAYOUTS, *CAPACITY_LABS, "timeline-lab"):
+        relative = f"layouts/{name}.json"
+        target = checked_path(app, relative)
+        if name == "operations-lab":
+            target = ASSETS / relative
+        elif name == "timeline-lab" and not target.exists():
+            continue
+        payload[relative] = json_bytes(add_layout_selector(json.loads(target.read_bytes())))
+    keys = json.loads(checked_path(app, "keys.json").read_bytes())
+    bindings = json.loads((ASSETS / "keys.json").read_bytes())["global"]
+    for key in ("ctrl-shift-l", *(f"ctrl-shift-f{n}" for n in range(7, 13))):
+        keys.setdefault("global", {})[key] = bindings[key]
+    payload["keys.json"] = json_bytes(keys)
+    apply({"app": app}, backup, {("app", name): data for name, data in payload.items()}, dry_run)
+
+
 def render(stage, app_root, machine, local, usage_bar):
     pins = json.loads((ASSETS / "sources.json").read_text())
     payload = {}
@@ -159,7 +210,8 @@ def render(stage, app_root, machine, local, usage_bar):
                     "content": {"mod": mod}, "size": {"px": 368},
                 })
         transform_layout(layout, usage_bar)
-        payload[relative] = json_bytes(layout)
+        payload[relative] = json_bytes(add_layout_selector(layout))
+    payload.update(cockpit_assets(app_root, machine))
     payload.update(local_ci_mod(app_root, machine))
     for name in ("keys.json", "settings.json"):
         payload[name] = (ASSETS / name).read_bytes()
@@ -308,14 +360,20 @@ def approved_capacity(app):
     expanded = bool(layout_dependencies & new_mods.keys())
     if expanded and not new_mods.keys() <= layout_dependencies:
         raise ValueError("Capacity must include all four delivery and monitor mods.")
-    optional = {**inventory.get(LOCAL_CI, {}), **inventory.get("agents-compat", {})}
+    optional = {**inventory.get(LOCAL_CI, {}), **inventory.get("agents-compat", {}), **inventory["cockpit"]}
     if layout_dependencies - native.keys() - CAPACITY_USAGE_MODS.keys() - new_mods.keys() - optional.keys():
         raise ValueError("Capacity refers to mods outside the preservation allowlist.")
     if expanded:
         for name in CAPACITY_LABS:
             relative = f"layouts/{name}.json"
-            if checked_path(app, relative).exists() and not isinstance(json.loads(required(relative)), dict):
+            if not checked_path(app, relative).exists():
+                continue
+            lab = json.loads(required(relative))
+            if not isinstance(lab, dict):
                 raise ValueError(f"Expected a JSON object in {relative}")
+            if name == "operations-lab" and "wsk-health" in layout_mods(lab):
+                for source in inventory["health"]["wsk-health"]:
+                    required(f"mods/wsk-health/{source}")
     for name in layout_dependencies & native.keys():
         # App-shipped mods can be supplied internally. Fingerprint local overrides.
         if checked_path(app, f"mods/{name}").exists():
@@ -521,7 +579,8 @@ def validate_baseline_settings(settings):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("dry-run", "apply", "rollback", "adopt", "verify-adoption",
-                                           "restore-dry-run", "restore", "local-ci-dry-run", "local-ci-apply", "agents-dry-run", "agents-apply"))
+                                           "restore-dry-run", "restore", "local-ci-dry-run", "local-ci-apply", "agents-dry-run", "agents-apply",
+                                           "cockpit-dry-run", "cockpit-apply"))
     parser.add_argument("--app-root", required=True, type=Path)
     parser.add_argument("--start-menu", type=Path)
     parser.add_argument("--snapshot", type=Path, help="Private approved snapshot directory")
@@ -545,6 +604,12 @@ def main():
                 parser.error("--snapshot and --backup are required for restoration.")
             restore_capacity(args.snapshot.resolve(), app, args.backup.resolve(),
                              dry_run=args.action == "restore-dry-run")
+            return
+        if args.action in ("cockpit-dry-run", "cockpit-apply"):
+            machine = (args.wsl_machine or "").strip()
+            if args.backup is None or not re.fullmatch(r"[^\x00-\x1f]{1,128}", machine):
+                parser.error("--backup and an exact --wsl-machine are required for the cockpit upgrade.")
+            upgrade_cockpit(app, args.backup.resolve(), machine, dry_run=args.action == "cockpit-dry-run")
             return
         if args.action in ("local-ci-dry-run", "local-ci-apply"):
             if args.backup is None or not args.wsl_machine:
