@@ -294,3 +294,56 @@ de reintentar. El fallo sigue siendo `FAIL` aunque se genere un informe.
    comprobaciones y decidir explícitamente cuándo reintentar mantenimiento.
 
 Estas instrucciones describen recuperación; no afirman que se haya ejecutado.
+
+## Comprobación preventiva de almacenamiento
+
+Ejecuta `make maintenance-health` desde WSL o pulsa **Check workstation
+health** en Herdr Health. Cada lectura comprueba el espacio de la unidad del
+sistema Windows, el tamaño de los archivos VHDX de Ubuntu y Docker Desktop,
+el uso interno de la raíz WSL, la respuesta del socket local de Docker y
+los estados del servicio y la tarea de los conectores. Un conector en
+ejecución indica estado local del proceso. Usa el cliente del conector para
+confirmar conectividad de extremo a extremo. Las lecturas sin evidencia
+aparecen como `unavailable`. El tamaño VHDX es la longitud del archivo en
+Windows. Para archivos dispersos o comprimidos, puede diferir del espacio
+asignado en NTFS. Si Docker usa una ubicación personalizada, comprueba el
+archivo en **Docker Desktop → Settings → Resources → Advanced**. Consulta
+el disco que contiene cada VHDX si está en otra unidad.
+
+El aviso de espacio libre se activa por debajo del 10 % en la unidad del
+sistema Windows o en la raíz WSL. Para una revisión puntual usa `btop` para
+CPU/RAM en WSL y `dua /ruta/acotada` para un árbol concreto. Para investigar el
+uso interno de Docker, si tienes acceso al socket local, ejecuta
+`docker --host unix:///var/run/docker.sock system df` desde una sesión sin
+`DOCKER_CONTEXT`. La revisión de Docker puede tardar. El informe de Health
+conserva la fecha de captura y marca la lectura como desactualizada a los dos
+minutos. Las comprobaciones se ejecutan a petición, sin elevación.
+
+### Intervención manual en VHDX
+
+1. Confirma la ventana de mantenimiento con el operador. Comprueba los paneles
+   Local CI y Agents y el estado de DevXKit en los worktrees afectados. Si hay
+   CI, agentes, compilaciones o trabajo activo, pospón la intervención. Antes
+   de parar WSL, verifica acceso por consola Windows o mediante el
+   [conector nativo Windows independiente](runbooks/home-mcp-tunnel-windows.md).
+2. Identifica el VHDX exacto, su unidad y espacio disponible. Guarda en otra
+   unidad una exportación recuperable de Ubuntu y una copia de los datos de
+   Docker, incluidos volúmenes o datos montados desde el host según corresponda.
+   Cierra Docker Desktop por completo antes de copiar su VHDX. Verifica los
+   archivos de respaldo y el procedimiento de restauración.
+   [Exportación WSL](https://learn.microsoft.com/en-us/windows/wsl/basic-commands#export-a-distribution)
+   · [Respaldo de Docker Desktop](https://docs.docker.com/desktop/settings-and-maintenance/backup-and-restore/)
+3. Para intervenir sobre un VHDX de WSL, cierra las sesiones y herramientas
+   que puedan reiniciarlo. Desde Windows, el operador ejecuta
+   `wsl --shutdown` cuando el procedimiento requiera parada completa y
+   comprueba con `wsl --list --running` que ninguna distribución sigue activa.
+   Confirma también que Docker sigue cerrado y el disco está desmontado antes
+   de seguir el procedimiento del proveedor. Reserva la elevación, si se
+   requiere, para la acción manual autorizada.
+   [Espacio en discos WSL](https://learn.microsoft.com/en-us/windows/wsl/vhd-size)
+   · [Condiciones de compactación en Windows](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/compact-vdisk)
+4. Arranca Ubuntu y Docker Desktop, verifica los proyectos, contenedores y
+   datos esperados, confirma los conectores desde sus clientes y vuelve a
+   ejecutar `make maintenance-health`. Conserva los respaldos hasta validar
+   la recuperación. Cualquier compactación, borrado de volúmenes o GC de Nix
+   requiere una decisión separada del operador.

@@ -39,43 +39,12 @@
           }
         },
         {
-          "id": "sidebar-lists",
-          "type": "column",
-          "children": [
-            {
-              "id": "spaces",
-              "type": "block",
-              "size": {
-                "weight": 1
-              },
-              "min": 90,
-              "content": {
-                "mod": "spaces"
-              }
-            },
-            {
-              "id": "agents",
-              "type": "block",
-              "size": {
-                "px": 115
-              },
-              "min": 90,
-              "content": {
-                "mod": "agents"
-              }
-            },
-            {
-              "id": "delivery-pipelines",
-              "type": "block",
-              "size": {
-                "weight": 2
-              },
-              "content": {
-                "mod": "pipelines"
-              },
-              "min": 140
-            }
-          ]
+          "id": "spaces",
+          "type": "block",
+          "min": 90,
+          "content": {
+            "mod": "spaces"
+          }
         },
         {
           "id": "system-monitor",
@@ -119,23 +88,13 @@
           }
         },
         {
-          "id": "capacity-codex-cursor",
+          "id": "workstation-health",
           "type": "block",
           "size": {
-            "px": 46
+            "px": 280
           },
           "content": {
-            "mod": "usage-bar"
-          }
-        },
-        {
-          "id": "capacity-claude-opencode",
-          "type": "block",
-          "size": {
-            "px": 46
-          },
-          "content": {
-            "mod": "opencode-usage"
+            "mod": "wsk-health"
           }
         },
         {
@@ -210,20 +169,6 @@
           "size": {
             "weight": 3
           }
-        },
-        {
-          "id": "ci-runs",
-          "type": "block",
-          "size": {
-            "weight": 2
-          },
-          "content": {
-            "mod": "ci-dash",
-            "props": {
-              "panel": true
-            }
-          },
-          "min": 160
         },
         {
           "id": "status",

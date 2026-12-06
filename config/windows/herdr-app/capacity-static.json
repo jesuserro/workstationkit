@@ -192,5 +192,19 @@
       "wsk-presence.js",
       "native_agent_status.py"
     ]
+  },
+  "health": {
+    "wsk-health": [
+      "main.js",
+      "mod.json",
+      "storage_health.py",
+      "storage-health.ps1"
+    ]
+  },
+  "cockpit": {
+    "wsk-layouts": [
+      "main.js",
+      "mod.json"
+    ]
   }
 }

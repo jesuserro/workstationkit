@@ -24,6 +24,8 @@
       age
       ast-grep
       bats
+      btop
+      dua
       fd
       git
       gitleaks
