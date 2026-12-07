@@ -79,6 +79,96 @@ and inspect all nine views on a disposable App setup before live reconciliation.
 DevXKit continues to provide launch placement and Local CI evidence. The
 WorkstationKit profile owns the presentation and installation.
 
+## Native Windows workspace
+
+[Issue #30](https://github.com/jesuserro/workstationkit/issues/30) declares a
+`Windows` space in [the HEC workspace fixture](../../config/windows/herdr-app/hec/windows-home.json).
+It uses the native App's existing **This computer** Core and the Windows
+user's home. Keep the App's default Core on Windows and register WSL as a
+separate machine as described below. Use the existing WSL Python and the running Windows App
+through WSL interop. The helper probes native PowerShell for its home and
+prefers a verified PowerShell 7. If the WSL PATH has no working `pwsh.exe`, it
+checks native Windows PowerShell 5.1. Use `--pwsh` with an absolute WSL path
+to a working native `pwsh.exe` to require the PowerShell 7 probe. The App
+and its Windows Core should run under that same Windows user with the shell
+command available. In App arguments, the home remains a Windows drive path.
+
+Set `HERDR_PROFILE_EXE` to the WSL path of the running App executable. Set
+`HEC_PRIVATE` to an operator-owned directory on the WSL filesystem outside
+Git and the App home, with mode 0700. Use new filenames for each capture.
+The inventory contains only space IDs, names, registered machine names and
+folders. Keep it private alongside local machine registration and SSH
+configuration.
+
+```bash
+python3 scripts/herdr_windows_workspace.py inventory \
+  --app "$HERDR_PROFILE_EXE" --inventory "$HEC_PRIVATE/spaces.json"
+python3 scripts/herdr_windows_workspace.py plan \
+  --inventory "$HEC_PRIVATE/spaces.json"
+```
+
+`inventory` reads the open App's cached space model. `plan` works from the
+private snapshot and the local PowerShell probe, with no App call. A Windows
+space with the expected name and home returns `reuse`. Treat a same-name
+local conflict as an operator review. WSL space records are available for
+review and the existing manual recreation procedure above.
+
+After review, use one writer and leave space creation idle in the App while
+applying. `apply` reads a fresh inventory, reuses the current Windows space
+if it matches, and otherwise saves the inventory before asking the App to
+create a single space with `focus: false`. It leaves existing spaces, tabs,
+the nine views, the Capacity launcher and keys untouched.
+
+```bash
+python3 scripts/herdr_windows_workspace.py apply \
+  --app "$HERDR_PROFILE_EXE" --inventory "$HEC_PRIVATE/before-windows.json"
+```
+
+For rollback after a create, capture a new inventory and compare it with
+`before-windows.json`. Check the returned space ID, the local machine
+(JSON `null`), and the native home. If the response was lost, verify the
+unique new matching ID before taking action. Close only that space in the
+native UI after checking its terminals, since closing ends them. A `reuse`
+result has no rollback action. The inventory records identities for this
+comparison and recreation. Core owns the terminal sessions.
+
+### Native Files in Capacity
+
+Select **Windows** and its PowerShell tab in Capacity. The existing native
+Files panel follows the active pane's machine and working directory. App
+0.1.20 keeps panel visibility at layout scope. To browse briefly and restore
+the default, run these controls in order from WSL against the open App:
+
+```bash
+"$HERDR_PROFILE_EXE" do layout.select --stack panel-body --child files
+"$HERDR_PROFILE_EXE" do layout.show --id panel
+# Browse in the native App, then restore Capacity before returning to WSL.
+"$HERDR_PROFILE_EXE" do layout.hide --id panel
+```
+
+The Director verified selecting the Windows space, opening and hiding the
+panel, and returning to the original WSL tab with Capacity active. The
+reconciler leaves selection and layout visibility under operator control.
+
+### Remote storage HOLD
+
+The installed App 0.1.20 and Windows/WSL Core 0.1.23 support this local
+workflow. The audit also checked DevXKit 1.19.1, native PowerShell 7.7.0
+and the 5.1 fallback. No version changes are required.
+
+Keep the NAS on HOLD until backup and ext4 repair are complete. App
+0.1.20's Files panel resolves the focused machine and uses Core for
+directory listing and previews. Core 0.1.23's SSH transport runs
+`hc connect` on the destination. That command can start a stopped Core.
+With a missing or incompatible Core, interactive registration can offer
+to copy the binary, and `--install` permits the copy without a prompt.
+Registration also enables reconnection. These are operational remote
+actions. Keep registration out of this workflow. After repair and explicit
+approval, use an existing read-only SFTP account outside HEC for browsing
+if the NAS already provides one.
+[App Files source](https://github.com/herdrdev/herdr-app/blob/v0.1.20/defaults/mods/files/main.js)
+and [Core machine documentation](https://github.com/herdrdev/herdr-core/blob/v0.1.23/docs/machines.md).
+
 ## Native prerequisites
 
 Use an already provisioned Windows Herdr App with its native Core and a WSL 2
