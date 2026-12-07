@@ -41,6 +41,15 @@ Minimal owner action, after reviewing this change:
 Missing App configuration fails before proposal publication. Flake-lock PRs stay
 review-only. Astral patch auto-merge follows [its exact-SHA policy](ASTRAL_AUTOMERGE.md).
 
+While App provisioning is on hold, an owner can prepare a narrowly scoped
+pin update from current `main` using the existing updater commands, verify the
+artifact or selected lock revisions, and run exact-revision Local CI. Open a
+normal human-authored PR and wait for both required checks on its current head
+before merging. PR #24 used this route for uv and deferred ty 1.x. PR #25 used
+it for the three selected flake inputs. These merges cover the reviewed updates.
+Automated proposal checks and Astral auto-merge still need verification after
+the maintenance App is provisioned.
+
 ## Version and restart evidence
 
 WinGet verification is exact-package-ID and single-registration only. Strict

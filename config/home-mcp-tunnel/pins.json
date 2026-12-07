@@ -6,10 +6,10 @@
   },
   "tunnelClient": {
     "repository": "openai/tunnel-client",
-    "version": "0.0.21",
-    "gitSha": "714f2d67844b660af25754f1d19b0360b346b13b",
-    "asset": "tunnel-client-v0.0.21-linux-amd64.zip",
-    "sha256": "9e91a539e3ae1c436d499f216a1d7514b3c86cc7779032f41b2a05821d74b03a"
+    "version": "0.0.22",
+    "gitSha": "a6b1820911559da47f763c0b5e3651eb63702288",
+    "asset": "tunnel-client-v0.0.22-linux-amd64.zip",
+    "sha256": "6705617905a007c3985e97833d809d451777ad6288d64d5fcbc08295db644f60"
   },
   "healthListenAddr": "127.0.0.1:49187"
 }
