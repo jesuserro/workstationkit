@@ -62,6 +62,30 @@ precedence over older visibility procedures, including retained historical
 runbooks. If a workflow requires Cursor visibility, leave that gate unmet
 until an explicitly requested launch is verified.
 
+## Continue an interrupted implementation
+
+Record the task and approved scope, worktree root and Git common directory,
+branch, assigned base and observed HEAD, and the native machine, space, tab and
+terminal IDs. Include the exact validation command, revision and result or run
+ID, the last completed step, pending checks, and any changed files or uncommitted
+work. Keep local receipt paths and terminal metadata in the private handoff.
+
+Before resuming, verify the recorded Git identity and inspect the current diff.
+Use `devxkit route status --worktree "$PWD"` to check any existing DevXKit
+reservation. Verify the prior writer has exited before transferring ownership.
+If a reservation exists, use the DevXKit handoff dry run with the exact HEAD
+and the successor's verified PID, then confirm only after checking the result.
+A missing reservation leaves ownership unverified. A checkpoint or self-report
+does not transfer it.
+
+Continue in the same verified native task tab when possible. For a replacement,
+use the native launch procedure above with the operator-selected provider and
+verify the new terminal and provider status before edits. Hold on ambiguous
+ownership, unexpected HEAD or unexplained changes. Recheck CI evidence for the
+recorded SHA before reusing a result. A running validation process remains
+subject to the [machine capacity preflight](runbooks/ci-main-sentinel.md#machine-capacity-preflight)
+even if its writer has exited.
+
 ## Change loop
 
 1. Establish scope and inspect the live tree.
