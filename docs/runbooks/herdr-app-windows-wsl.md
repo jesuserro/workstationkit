@@ -354,11 +354,19 @@ paths when using a disposable profile without Windows interop or Docker.
 Use Mission Control's GitHub setup on a WSL repository space to bind the
 canonical repository root and registered machine to the intended GitHub owner,
 repository, and account. The issues and pulls panels show all configured
-bindings. Use these panels for tracked issue and PR exceptions. For live runner
-exceptions such as cleanup HOLD, interruption or unavailable evidence, use the
-existing Capacity Local CI panel and its details. The Mission Control GitHub
-mod reads forge data. Local run state comes from the registered WSL Core's
-DevXKit observations. Existing configuration and native authentication stay where the
+bindings. Use these panels for tracked issue and PR exceptions. Open the linked
+PR to verify required checks and review for the exact revision before acting.
+Use Capacity's existing Local CI details for WSL runner exceptions:
+
+| Local CI evidence | Operator interpretation |
+|---|---|
+| Current run is FAIL | A terminal failure at the displayed revision. Inspect the failed gate in the run details. |
+| DevXKit reports cleanup `unknown` and the row shows HOLD | Human follow-up is needed to verify cleanup before retrying or treating the machine slot as free. |
+| Evidence is missing, stale or unsupported and the row shows UNKNOWN | Verify observation on the registered Core as the runner's user. The run outcome is unresolved. |
+
+These are worktree and run observations. GitHub remains the authority for
+review and hosted checks. No additional view is needed to inspect either
+source. Existing configuration and native authentication stay where the
 operator manages them. Refer to the pinned
 [Mission Control configuration schema](https://github.com/CiprianSpiridon/herdr-mission-control/blob/594284673251bf085d2395b301868147de6e7ca3/docs/configuration.md)
 when reproducing bindings on another host.
@@ -525,12 +533,35 @@ Stop a resident notifier with `Get-CimInstance Win32_Process -Filter "Name='powe
 Where-Object CommandLine -like '*Herdr-LocalCI-Notifier*' | ForEach-Object { Stop-Process -Id $_.ProcessId }`.
 The scripts run under the host PowerShell execution policy, like the Capacity launcher.
 
-To start it at logon, register a per-user task (remove it with `Unregister-ScheduledTask`):
+For opt-in logon persistence, install the notifier files through the profile
+procedure above, preview with `-DryRun`, and stop any manually launched copy.
+Register the task from the Windows account that uses the App. If the task
+already exists, inspect its settings before making a change.
 
 ```powershell
+$task = 'WorkstationKit Local CI Notifier'
+$user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -File `"$dir\Herdr-LocalCI-Notifier.ps1`""
-Register-ScheduledTask -TaskName 'WorkstationKit Local CI Notifier' -Action $action -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME) -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero))
+$trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
+$principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+$settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
+Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Principal $principal -Settings $settings
+Start-ScheduledTask -TaskName $task
+Get-ScheduledTask -TaskName $task
+Get-ScheduledTaskInfo -TaskName $task
 ```
+
+Verify the task stays Running with the current user's enabled logon trigger,
+interactive limited principal, one PowerShell action pointing to the installed
+script, IgnoreNew, battery support and no time limit. A Running task or a
+successful TestToast command establishes execution. Check notification visibility
+separately on the Windows desktop. A safe dedup check uses disposable collector
+state and separate poll processes, with no Windows or WSL reboot.
+
+To undo logon persistence, run `Stop-ScheduledTask -TaskName $task` and then
+`Unregister-ScheduledTask -TaskName $task` from the registering account.
+Do this before rolling back the installed notifier files. Retain the collector
+state if you want to preserve deduplication on reinstallation.
 
 Native acceptance (not covered by automated tests) on the real desktop: Local CI sits between
 Agents and Pipelines with no clipped neighbours at your usual window sizes; Git Graph and the
