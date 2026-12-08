@@ -56,10 +56,23 @@ evidence directory is missing from this inventory.
 Defer a heavy run while another is active, waiting on resources or dependencies,
 or still has a live child. Resolve cleanup HOLD or unavailable evidence for a
 potentially active run before treating the slot as free. Recheck immediately
-before starting. This is operator coordination. The observations are
-worktree-scoped and the preflight cannot reserve a machine slot atomically.
-Report any future need for a machine-scoped read-only inventory to DevXKit with
-the missing coverage example and the evidence directory setup.
+before starting. Capacity shows worktree-scoped observations and run details.
+
+With DevXKit v1.20.0 or later, opt participating commands into the
+[same-user host slot](https://github.com/jesuserro/devxkit/blob/v1.20.0/docs/local-ci.md#same-user-host-slot)
+by adding `--machine-slot` to each `devxkit ci run` or `devxkit ci recover`
+invocation. The slot coordinates participating repositories, worktrees and
+evidence bases for one Unix UID using the same local `/tmp` lock inode and
+process namespace. Continue the preflight for other users, WSL environments
+and nonparticipating runs, including JEC. Their existing commands can stay
+as configured.
+
+- If admission reports **busy**, a participating runner holds the slot.
+  Defer until it exits. Use the existing Capacity Local CI view or
+  `devxkit ci observe` in the relevant worktree to inspect run evidence.
+- If admission reports **cleanup HOLD**, stop and report it. Inspect the
+  affected worktree and run evidence as described in the DevXKit contract.
+  Keep the marker in place while runner exit or cleanup is uncertain.
 
 ## Local full gate
 
@@ -73,6 +86,10 @@ devxkit ci run --expected-head "$candidate"
 devxkit ci status
 ```
 
+For an opted-in full gate, invoke
+`devxkit ci run --machine-slot --expected-head "$candidate"` in place of
+the run command above.
+
 The tracked contract runs the pinned dev-shell CI suite and MCP governance,
 then the candidate-specific secret scan, locked flake and both profile builds,
 ACPX presence check, changed-file validation and committed diff whitespace
@@ -84,3 +101,6 @@ also review and validate the cumulative base-to-candidate diff.
 
 A local full receipt applies to the recorded clean SHA. The hosted PR checks
 and branch protection remain the integration authority.
+For Director handoff, record the ordinary PR number, exact head and base, and
+local full receipt. The Director can resume exact-identity verification using
+the [DevXKit delivery procedure](https://github.com/jesuserro/devxkit/blob/v1.20.0/docs/runbooks/delivery-resume.md).
