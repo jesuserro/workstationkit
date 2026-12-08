@@ -245,7 +245,15 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def get(path: str):
-    require(path.startswith("/repos/") and ".." not in path, "Invalid API path")
+    compare_prefix = f"/repos/{REPO}/compare/"
+    if path.startswith(compare_prefix):
+        require(
+            re.fullmatch(rf"{SHA.pattern}\.\.\.{SHA.pattern}", path[len(compare_prefix):])
+            is not None,
+            "Invalid API path",
+        )
+    else:
+        require(path.startswith("/repos/") and ".." not in path, "Invalid API path")
     request = urllib.request.Request(
         "https://api.github.com" + path,
         headers={
