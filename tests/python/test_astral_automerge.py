@@ -6,6 +6,7 @@ import base64
 import copy
 import json
 import runpy
+from io import BytesIO
 from pathlib import Path
 
 import pytest
@@ -361,14 +362,25 @@ def mock_api(policy, evidence, monkeypatch, *, moved=False):
     for tool, data in evidence["releases"].items():
         responses[f"/repos/astral-sh/{tool}/releases/tags/{data['tag_name']}"] = data
 
-    def get(path):
-        calls.append(path)
-        value = copy.deepcopy(responses[path])
-        if moved and path == f"{root}/pulls/12" and calls.count(path) == 2:
-            value["head"]["sha"] = "c" * 40
-        return value
+    class Opener:
+        def open(self, request, timeout):
+            assert request.host == "api.github.com"
+            assert request.type == "https"
+            assert request.get_method() == "GET"
+            assert request.get_header("Authorization") == "Bearer fixture-token"
+            path = request.selector
+            calls.append(path)
+            value = copy.deepcopy(responses[path])
+            if moved and path == f"{root}/pulls/12" and calls.count(path) == 2:
+                value["head"]["sha"] = "c" * 40
+            return BytesIO(json.dumps(value).encode())
 
-    monkeypatch.setitem(policy["collect"].__globals__, "get", get)
+    def build_opener(handler):
+        assert handler is policy["NoRedirect"]
+        return Opener()
+
+    monkeypatch.setattr(policy["urllib"].request, "build_opener", build_opener)
+    monkeypatch.setenv("GH_TOKEN", "fixture-token")
     event = {
         "repository": {
             "full_name": policy["REPO"],
@@ -387,8 +399,45 @@ def test_collector_uses_fresh_tag_metadata_and_no_candidate_execution(
     event, calls, _ = mock_api(policy, evidence, monkeypatch)
     result = policy["evaluate"](policy["collect"](event))
     assert result["decision"] == "MERGE_READY" and result["content_ci_candidate"] is True
+    assert f"/repos/{policy['REPO']}/compare/{BASE}...{HEAD}" in calls
     assert sum("/releases/tags/" in path for path in calls) == 1
     assert calls.count("/repos/jesuserro/workstationkit/pulls/12") == 2
+
+
+def test_collector_holds_manual_updater_provenance(policy, evidence, monkeypatch):
+    evidence["updater_run"]["event"] = "workflow_dispatch"
+    event, _, _ = mock_api(policy, evidence, monkeypatch)
+    collected = policy["collect"](event)
+    with pytest.raises(ValueError, match="Exact scheduled updater provenance not proven"):
+        policy["validate"](collected)
+    result = policy["evaluate"](collected)
+    assert result["decision"] == "HOLD"
+    assert result["content_ci_candidate"] is False
+
+
+@pytest.mark.parametrize(
+    "suffix",
+    [
+        "../pulls",
+        f"compare/{BASE}..{HEAD}",
+        f"compare/{BASE}....{HEAD}",
+        f"compare/{BASE[:-1]}...{HEAD}",
+        f"compare/{BASE}...{HEAD.upper()}",
+        f"compare/{BASE}...{HEAD}a",
+        f"compare/{BASE}...{HEAD}/../pulls",
+        f"compare/{BASE}...{HEAD}?per_page=1",
+        f"compare/{BASE}%2e%2e%2e{HEAD}",
+        "compare/main",
+    ],
+)
+def test_api_rejects_traversal_and_malformed_compare(policy, monkeypatch, suffix):
+    def reject_network(*args):
+        pytest.fail("Invalid API path reached the opener")
+
+    monkeypatch.setenv("GH_TOKEN", "fixture-token")
+    monkeypatch.setattr(policy["urllib"].request, "build_opener", reject_network)
+    with pytest.raises(ValueError, match="Invalid API path"):
+        policy["get"](f"/repos/{policy['REPO']}/{suffix}")
 
 
 @pytest.mark.parametrize("visibility", [None, "true", 1])
