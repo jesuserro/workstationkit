@@ -354,7 +354,11 @@ paths when using a disposable profile without Windows interop or Docker.
 Use Mission Control's GitHub setup on a WSL repository space to bind the
 canonical repository root and registered machine to the intended GitHub owner,
 repository, and account. The issues and pulls panels show all configured
-bindings. Existing configuration and native authentication stay where the
+bindings. Use these panels for tracked issue and PR exceptions. For live runner
+exceptions such as cleanup HOLD, interruption or unavailable evidence, use the
+existing Capacity Local CI panel and its details. The Mission Control GitHub
+mod reads forge data. Local run state comes from the registered WSL Core's
+DevXKit observations. Existing configuration and native authentication stay where the
 operator manages them. Refer to the pinned
 [Mission Control configuration schema](https://github.com/CiprianSpiridon/herdr-mission-control/blob/594284673251bf085d2395b301868147de6e7ca3/docs/configuration.md)
 when reproducing bindings on another host.

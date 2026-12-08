@@ -41,6 +41,26 @@ the run SHA. To disable reuse persistently, revert the sentinel routing
 change through a reviewed PR. Keep both required check names and exact-main
 security and governance during rollback.
 
+## Machine capacity preflight
+
+Coordinate one heavy Local CI run per machine across repositories and worktrees.
+Before the full gate, check Capacity's Local CI rows for all registered
+worktrees, including JEC, DevXKit and WorkstationKit where present. Check any
+runner-owned custom evidence directory as well. If the panel is unavailable,
+enumerate each registered repository's linked checkouts with
+`git worktree list --porcelain` and run `devxkit ci observe --limit 10` in each
+checkout as the runner's user. Record the machine, time, coverage and active or
+unresolved run IDs. Confirm with the other operator if a relevant checkout or
+evidence directory is missing from this inventory.
+
+Defer a heavy run while another is active, waiting on resources or dependencies,
+or still has a live child. Resolve cleanup HOLD or unavailable evidence for a
+potentially active run before treating the slot as free. Recheck immediately
+before starting. This is operator coordination. The observations are
+worktree-scoped and the preflight cannot reserve a machine slot atomically.
+Report any future need for a machine-scoped read-only inventory to DevXKit with
+the missing coverage example and the evidence directory setup.
+
 ## Local full gate
 
 Run from a clean, committed candidate checkout in a visible Capacity terminal.
