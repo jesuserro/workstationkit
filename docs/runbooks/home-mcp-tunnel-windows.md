@@ -38,6 +38,12 @@ can be updated independently of the Linux client. Unchanged inputs reuse
 the same release under `%LOCALAPPDATA%\WorkstationKit\HomeMcpTunnelWindows\releases`.
 Installation requires network access to GitHub and npm.
 
+The installer probes the current user's Store app execution alias
+(`%LOCALAPPDATA%\Microsoft\WindowsApps\pwsh.exe`) or the standard
+`%ProgramFiles%\PowerShell\7\pwsh.exe` entry point before recording it in
+`runtime.json`. Enable the Store alias for the task's Windows user if
+needed. Versioned Store package paths are rejected during task registration.
+
 From the reviewed checkout, the synthetic task definition smoke uses the native
 ScheduledTasks constructors and intercepts registration before any live task
 access. Run it in native PowerShell 7.
@@ -97,8 +103,10 @@ a fixture read and a native subprocess environment check.
    Get-ScheduledTask -TaskName $task
    ```
 
-   Task Scheduler runs it at logon under the current interactive user with
-   limited privileges. The logon trigger has a fixed 60-second delay. The
+   A new task runs at logon under the current interactive user with limited
+   privileges. Updating the action for an existing task preserves its
+   principal, trigger and settings, including an existing Highest run level.
+   The default logon trigger has a fixed 60-second delay. The
    task persists StartWhenAvailable, ignores duplicate starts, retries failures
    three times at one-minute intervals, and can run on battery. An on-demand
    start runs without the logon delay. The installed release works independently
@@ -142,8 +150,8 @@ Export-ScheduledTask -TaskName $task -TaskPath '\' | Set-Content -LiteralPath $t
 From the independent Windows session, stop the old task with
 `Stop-ScheduledTask -TaskName $task` and confirm port 49188 has stopped
 responding. Register and start the new release. Check the exported task for
-`LogonTrigger/Delay = PT1M`, `Settings/StartWhenAvailable = true`, the current
-interactive user with limited rights, and the pinned PowerShell 7 action.
+`LogonTrigger/Delay = PT1M`, `Settings/StartWhenAvailable = true`, the expected
+interactive user and run level, and the stable PowerShell 7 action.
 Verify readiness and the control-plane poll from Windows, then reconnect
 through the Windows connector and run a remote command. Desktop Commander
 defaults to Windows PowerShell 5.1.
@@ -161,17 +169,47 @@ same Windows account:
 
 ```powershell
 Register-ScheduledTask -TaskName $task -TaskPath '\' -Xml (Get-Content -Raw -LiteralPath $taskBackup) -Force
-Start-ScheduledTask -TaskName $task
 ```
 
-Rollback requires the previous release's recorded PowerShell and Node paths
-to still exist. After a package upgrade that moves either executable, stage a
-release from the current native PowerShell and Node before switching. Keep the prior paths available for rollback.
+Rollback requires a working executable for the previous release and its
+recorded Node path. If the saved task points at a removed Store package,
+repair its action after restoring the definition. Then run
+`Start-ScheduledTask -TaskName $task -TaskPath '\'` and verify health.
 
 To remove persistence, stop the Windows task and use
 `Unregister-ScheduledTask -TaskName $task -Confirm`. Use the same provisioning
 prompts to rotate the key, then restart the task and verify health before
 revoking the previous key.
+
+### Recover a task after a Store update
+
+Task Scheduler result `0x80070002` can mean a Store update removed the
+versioned `Program Files\WindowsApps` executable in the task action. From an
+independent native Windows session under the task's account, use an elevated
+terminal if the task uses Highest. Save the task XML as shown above and make
+sure the task has stopped. From the root of the reviewed checkout:
+
+```powershell
+. .\config\windows\home-mcp-tunnel\PowerShellPath.ps1
+$powershell = Resolve-TunnelPowerShell
+$definition = Get-ScheduledTask -TaskName $task -TaskPath '\'
+if ($definition.State -in @('Running', 'Queued') -or
+    @($definition.Actions).Count -ne 1 -or !$definition.Actions[0].Execute) {
+    throw 'Expected a stopped tunnel task with a single executable action.'
+}
+$action = $definition.Actions[0]
+$action.Execute = $powershell
+Set-ScheduledTask -TaskName $task -TaskPath '\' -Action $action
+Start-ScheduledTask -TaskName $task -TaskPath '\'
+```
+
+This keeps the action arguments and working directory and preserves the
+existing principal, trigger and settings. After the readiness, control-plane
+and connector checks, stage a new release so future registration uses the
+stable path in its runtime metadata. The Dec 9 recovery passed on-demand
+startup and health checks after switching to the Store alias. Verify automatic
+startup separately after an actual Windows reboot and designated-user logon,
+before issuing an on-demand start.
 
 ## 4. Remote recovery after a Windows restart
 

@@ -27,7 +27,8 @@ if ($manifest.dependencies[$dc.package] -cne $dc.version -or
 }
 
 $node = (Get-Command node.exe -CommandType Application).Source
-$powershell = Join-Path $PSHOME 'pwsh.exe'
+. (Join-Path $windows 'PowerShellPath.ps1')
+$powershell = Resolve-TunnelPowerShell
 $npm = Join-Path (Split-Path $node) 'node_modules/npm/bin/npm-cli.js'
 if (!(Test-Path -LiteralPath $npm -PathType Leaf)) {
     throw 'Install Windows Node.js 24 or 26 LTS with its bundled npm.'
@@ -40,7 +41,7 @@ if ($LASTEXITCODE -ne 0 -or $nodeInfo -notmatch '^win32 x64 (24|26)\.') {
 # Include the lock and installed scripts in the release identity. A failed
 # update leaves the last registered release available for rollback.
 $manifests = @('package.json', 'package-lock.json') | ForEach-Object { Join-Path $shared $_ }
-$assets = @('Home-McpTunnel.ps1', 'desktop-commander.mjs', 'smoke.mjs') |
+$assets = @('Home-McpTunnel.ps1', 'PowerShellPath.ps1', 'desktop-commander.mjs', 'smoke.mjs') |
     ForEach-Object { Join-Path $windows $_ }
 $sources = $manifests + $assets + @((Join-Path $windows 'pins.json'))
 $identity = ((Get-FileHash -LiteralPath $sources).Hash -join '') + "$node|$powershell|$repository"

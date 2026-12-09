@@ -97,6 +97,8 @@ def test_scheduled_startup_contract():
     assert "-RestartInterval (New-TimeSpan -Minutes 1)" in registration
     assert "-ExecutionTimeLimit ([TimeSpan]::Zero)" in registration
     assert '-NonInteractive -WindowStyle Hidden -File "{0}" -Action Run' in registration
-    assert "New-ScheduledTaskAction -Execute $runtime.powershell" in registration
+    assert "Resolve-TunnelPowerShell -Path $runtime.powershell" in registration
+    assert "New-ScheduledTaskAction -Execute $powershell" in registration
+    assert r"Set-ScheduledTask -TaskName $taskName -TaskPath '\' -Action $taskAction" in registration
     assert runtime.count("'run.lock'") == 1
     assert runtime.count("ConvertTo-SecureString $credentials.protectedKey") == 1
