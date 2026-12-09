@@ -28,9 +28,20 @@ if ($Action -eq 'RegisterTask') {
     if ($existing.State -in @('Running', 'Queued')) {
         throw 'Stop the task before re-registering it.'
     }
-    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    . (Join-Path $PSScriptRoot 'PowerShellPath.ps1')
+    $powershell = Resolve-TunnelPowerShell -Path $runtime.powershell
     $argument = '-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -File "{0}" -Action Run' -f $PSCommandPath
-    $taskAction = New-ScheduledTaskAction -Execute $runtime.powershell -Argument $argument -WorkingDirectory $PSScriptRoot
+    $taskAction = New-ScheduledTaskAction -Execute $powershell -Argument $argument -WorkingDirectory $PSScriptRoot
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    if ($existing) {
+        if ($existing.Principal.UserId -notin @($identity.Name, $identity.User.Value) -or
+            [string]$existing.Principal.LogonType -notin @('Interactive', '3') -or
+            @($existing.Actions).Count -ne 1 -or !$existing.Actions[0].Execute) {
+            throw 'The existing task must have one executable action and use the current interactive Windows user.'
+        }
+        Set-ScheduledTask -TaskName $taskName -TaskPath '\' -Action $taskAction
+        return
+    }
     $principal = New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType Interactive -RunLevel Limited
     $trigger = New-ScheduledTaskTrigger -AtLogOn -User $identity.Name
     $trigger.Delay = 'PT1M'
@@ -38,7 +49,7 @@ if ($Action -eq 'RegisterTask') {
         -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) `
         -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
     Register-ScheduledTask -TaskName $taskName -TaskPath '\' -Action $taskAction -Principal $principal `
-        -Trigger $trigger -Settings $settings -Force
+        -Trigger $trigger -Settings $settings
     return
 }
 

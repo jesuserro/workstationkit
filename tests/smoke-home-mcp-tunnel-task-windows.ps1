@@ -10,7 +10,23 @@ $source = Join-Path (Split-Path $PSScriptRoot) 'config/windows/home-mcp-tunnel/H
 $state = Join-Path $ScratchRoot ('WSK task fixture ' + [guid]::NewGuid())
 $release = Join-Path (Join-Path $state 'releases') 'fixture'
 $runner = Join-Path $release 'Home-McpTunnel.ps1'
-$pwsh = Join-Path $PSHOME 'pwsh.exe'
+$pathHelper = Join-Path (Split-Path $source) 'PowerShellPath.ps1'
+. $pathHelper
+$pwsh = Resolve-TunnelPowerShell
+$storeHomes = foreach ($version in '7.7.0.0', '7.7.1.0') {
+    Join-Path $env:ProgramFiles "WindowsApps\Microsoft.PowerShell_${version}_x64__8wekyb3d8bbwe"
+}
+$before, $after = $storeHomes | ForEach-Object { Resolve-TunnelPowerShell -PowerShellHome $_ }
+$alias = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\pwsh.exe'
+if ($before -ne $after -or ($pwsh -eq $alias -and $after -ne $alias)) {
+    throw 'Changing Store package versions must keep the same stable executable.'
+}
+foreach ($storeHome in $storeHomes) {
+    $rejected = $false
+    try { $null = Resolve-TunnelPowerShell -Path (Join-Path $storeHome 'pwsh.exe') }
+    catch { $rejected = $true }
+    if (!$rejected) { throw 'A versioned Store package executable was accepted.' }
+}
 $null = New-Item -ItemType Directory -Path $release -Force
 
 $failure = $null
@@ -19,11 +35,14 @@ try {
     @{powershell = $pwsh; node = 'C:/Fixture/node.exe'} |
         ConvertTo-Json | Set-Content -LiteralPath (Join-Path $release 'runtime.json')
     Copy-Item -LiteralPath $source -Destination $runner
+    Copy-Item -LiteralPath $pathHelper -Destination $release
 
     & {
+        $existing = $null
         function Get-ScheduledTask {
             [CmdletBinding()]
             param($TaskName, $TaskPath)
+            $existing
         }
 
         function Register-ScheduledTask {
@@ -32,7 +51,7 @@ try {
             $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
             $expectedArguments = '-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -File "{0}" -Action Run' -f $runner
             if ($TaskName -ne 'WorkstationKit HOME MCP Tunnel Windows' -or
-                $TaskPath -ne '\' -or !$Force -or $Action.Execute -ne $pwsh -or
+                $TaskPath -ne '\' -or $Force -or $Action.Execute -ne $pwsh -or
                 $Action.Arguments -ne $expectedArguments -or $Action.WorkingDirectory -ne $release) {
                 throw 'The PowerShell task action did not match the existing contract.'
             }
@@ -55,6 +74,28 @@ try {
 
         if ((& $runner -Action RegisterTask) -ne 'checked') {
             throw 'The runner did not produce the expected task definition.'
+        }
+        $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+        $existing = @{
+            State = 'Ready'
+            Principal = @{UserId = $identity.User.Value; LogonType = 'Interactive'; RunLevel = 'Highest'}
+            Actions = @(@{Execute = (Join-Path $storeHomes[0] 'pwsh.exe')})
+        }
+        function Register-ScheduledTask { throw 'Registration would replace the existing elevated task.' }
+        function Set-ScheduledTask {
+            # Only these parameters are accepted. Principal, trigger and settings stay on the task.
+            [CmdletBinding()]
+            param($TaskName, $TaskPath, $Action)
+            $expectedArguments = '-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -File "{0}" -Action Run' -f $runner
+            if ($TaskName -ne 'WorkstationKit HOME MCP Tunnel Windows' -or $TaskPath -ne '\' -or
+                $Action.Execute -ne $pwsh -or $Action.Arguments -ne $expectedArguments -or
+                $Action.WorkingDirectory -ne $release) {
+                throw 'The existing task action did not switch to the staged release.'
+            }
+            'updated'
+        }
+        if ((& $runner -Action RegisterTask) -ne 'updated') {
+            throw 'The existing elevated task did not take the action-only update path.'
         }
     }
 } catch {
