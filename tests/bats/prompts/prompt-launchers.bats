@@ -517,7 +517,7 @@ EOF
 @test "without env override uses the centralized fallback path" {
 	run env -u AI_PROMPTS_VAULT_ROOT bash "${AI_PROMPT_LAUNCHER}" path detect-errors
 	[[ "${status}" -eq 0 ]]
-	[[ "${output}" == "/mnt/c/Users/jesus/Documents/vault/agents/prompts/detect-errors.md" ]]
+	[[ "${output}" == "/mnt/c/Users/jesus/Documents/vault_trabajo/agents/prompts/detect-errors.md" ]]
 }
 
 @test "launcher works through a symlinked entrypoint" {

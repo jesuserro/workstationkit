@@ -418,7 +418,13 @@
                           "id": "changes",
                           "type": "block",
                           "content": {
-                            "mod": "git-panel"
+                            "mod": "git-panel",
+                            "props": {
+                              "manualPaths": [
+                                "/mnt/c/Users/jesus/Documents/vault",
+                                "/mnt/c/Users/jesus/Documents/vault_trabajo"
+                              ]
+                            }
                           }
                         },
                         {

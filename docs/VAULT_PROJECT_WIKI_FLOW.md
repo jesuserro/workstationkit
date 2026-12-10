@@ -12,7 +12,7 @@ Flujo operativo transversal para que un agente decida si un cambio importante de
 
 - repo del proyecto: fuente de verdad de implementación, código, scripts y documentación canónica
 - `vault`: base activa de conocimiento; reutilizar su organización existente
-- `dotfiles`: capa operativa transversal para agentes, prompts, política personal PKC y convenciones
+- `WorkstationKit`: capa operativa transversal para agentes, prompts, política personal PKC y convenciones
 
 Flujo más amplio desde idea hasta issues Markdown e implementación: [Agent Workflow Loop](AGENT_WORKFLOW_LOOP.md).
 
@@ -34,7 +34,7 @@ No registres:
 
 ## Ubicación
 
-La única base activa es el vault configurado (repositorio privado, ruta local por máquina). Un vault heredado está congelado: no escribir allí ni migrar
+La base técnica por defecto es `vault_trabajo` (repositorio privado, ruta local por máquina); el vault personal `vault` solo se usa por selección explícita (`AI_PROMPTS_VAULT_ROOT`, `MCP_OBSIDIAN_VAULT_PATH`). Un vault heredado está congelado: no escribir allí ni migrar
 contenido en bloque. Primero buscar notas existentes y seguir las instrucciones
 del vault; no imponer carpetas nuevas.
 

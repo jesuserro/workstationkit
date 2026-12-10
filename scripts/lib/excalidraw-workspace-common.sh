@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Shared Excalidraw workspace path resolution for MCP checks and update helpers.
 
-DEFAULT_EXCALIDRAW_WORKSPACE_HOST="/mnt/c/Users/jesus/Documents/vault/excalidraw"
+DEFAULT_EXCALIDRAW_WORKSPACE_HOST="/mnt/c/Users/jesus/Documents/vault_trabajo/excalidraw"
 
 resolve_excalidraw_workspace_host() {
 	if [[ -n "${EXCALIDRAW_WORKSPACE_HOST:-}" ]]; then

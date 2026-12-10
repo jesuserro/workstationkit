@@ -23,7 +23,7 @@ _resolve_workstation_root() {
 
 _HOME="${HOME:-$(eval echo ~)}"
 _WORKSTATION_ROOT="$(_resolve_workstation_root)"
-_OBSIDIAN_VAULT="${MCP_OBSIDIAN_VAULT_PATH:-/mnt/c/Users/jesus/Documents/vault}"
+_OBSIDIAN_VAULT="${MCP_OBSIDIAN_VAULT_PATH:-/mnt/c/Users/jesus/Documents/vault_trabajo}"
 
 ALLOWED_ROOTS=(
 	"${_WORKSTATION_ROOT}"

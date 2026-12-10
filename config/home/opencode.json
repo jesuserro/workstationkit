@@ -16,7 +16,7 @@
           "-e",
           "EXCALIDRAW_EXPORT_DIR=/workspace/excalidraw",
           "--mount",
-          "type=bind,src=/mnt/c/Users/jesus/Documents/vault/excalidraw,dst=/workspace/excalidraw",
+          "type=bind,src=/mnt/c/Users/jesus/Documents/vault_trabajo/excalidraw,dst=/workspace/excalidraw",
           "ghcr.io/yctimlin/mcp_excalidraw:latest"
         ]
       },
@@ -129,7 +129,7 @@
           "npx",
           "-y",
           "@bitbonsai/mcpvault",
-          "/mnt/c/Users/jesus/Documents/vault"
+          "/mnt/c/Users/jesus/Documents/vault_trabajo"
         ],
         "environment": {
           "PATH": "/home/jesus/.nix-profile/bin:/etc/profiles/per-user/jesus/bin:/home/jesus/.local/bin:/usr/local/bin:/usr/bin:/bin"

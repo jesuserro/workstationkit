@@ -2,9 +2,9 @@
 
 ## 1. Purpose
 
-The **Agent Workflow Loop** is the human-oriented name for the dotfiles workflow that takes you from a vague idea to durable knowledge: challenge the idea, write a spec in your vault, slice work as GitHub Issues (Markdown only), implement using the repo’s real tests, then capture what matters in the vault or wiki.
+The **Agent Workflow Loop** is the human-oriented name for the WorkstationKit workflow that takes you from a vague idea to durable knowledge: challenge the idea, write a spec in your vault, slice work as GitHub Issues (Markdown only), implement using the repo’s real tests, then capture what matters in the vault or wiki.
 
-The loop is **native to this dotfiles setup**: the active contract lives in docs, project instructions, and your `vault` tree. The former shared skill catalog was retired under PKC v1, so these names are workflow phases rather than globally published runtime assets.
+The loop is **native to this WorkstationKit setup**: the active contract lives in docs, project instructions, and your `vault` tree. The former shared skill catalog was retired under PKC v1, so these names are workflow phases rather than globally published runtime assets.
 
 **AI agents:** for orchestration, workflow selection, project delegation, and GitHub/CLI policy, read [Agent Workflow for agents](../ai/AGENT_WORKFLOW_FOR_AGENTS.md).
 
@@ -23,8 +23,8 @@ Skip or shorten earlier phases when the scope is trivial (typos, one-line fixes)
 
 | Layer | Role |
 |-------|------|
-| **dotfiles** | Method: phase names, artifact conventions, and how agents should behave. Nothing here is your project’s source of truth. |
-| **vault** | Active knowledge store (private repository); follow its existing organization. The prompt launcher resolves its root with **`AI_PROMPTS_VAULT_ROOT`** (see [AI_PROMPTS_SYSTEM.md](AI_PROMPTS_SYSTEM.md)). |
+| **WorkstationKit** | Method: phase names, artifact conventions, and how agents should behave. Nothing here is your project’s source of truth. |
+| **vault** | Active knowledge store (private repository); follow its existing organization. The prompt launcher resolves its root with **`AI_PROMPTS_VAULT_ROOT`** (default `vault_trabajo`; see [AI_PROMPTS_SYSTEM.md](AI_PROMPTS_SYSTEM.md)). |
 | **GitHub Issues** | Operational tracking: paste-ready Markdown produced in chat or an editor; optional links back to vault paths. |
 | **Project repo** | Execution: code, tests, CI, canonical implementation docs. |
 
@@ -125,7 +125,7 @@ A legacy vault is frozen and must not receive writes or bulk migrations.
 | `projects/<project>/knowledge/decisions/` | ADRs and decision records |
 | `projects/<project>/knowledge/wiki/` | Optional wiki-style pages |
 
-A `_template` project tree can mirror this layout for new projects. Dotfiles ships the **convention**; your vault holds the **files**.
+A `_template` project tree can mirror this layout for new projects. WorkstationKit ships the **convention**; your vault holds the **files**.
 
 ## 11. Recommended human prompts
 
@@ -142,7 +142,7 @@ Copy and adapt these when talking to an agent:
 
 - **No `gh issue create`** from these phases by default.
 - **No global `/grill` command** is published; validate the manual loop before expanding the command surface.
-- **No publication changes** are required for this workflow: Dotfiles documents the convention here and does not publish a shared skill catalog.
+- **No publication changes** are required for this workflow: WorkstationKit documents the convention here and does not publish a shared skill catalog.
 
 ## 13. Example: from idea to issue (generic)
 

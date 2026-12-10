@@ -187,7 +187,13 @@
               "id": "projects",
               "type": "block",
               "content": {
-                "mod": "metro-projects"
+                "mod": "metro-projects",
+                "props": {
+                  "historyOnlyPaths": [
+                    "/mnt/c/Users/jesus/Documents/vault",
+                    "/mnt/c/Users/jesus/Documents/vault_trabajo"
+                  ]
+                }
               },
               "size": {
                 "px": 0

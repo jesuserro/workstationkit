@@ -64,7 +64,7 @@ def test_pkc_artifacts_exist() -> None:
 def test_mcp_clients_use_active_vault_and_scoped_excalidraw_mount(surface: str) -> None:
     import tomllib
 
-    active = "/mnt/c/Users/jesus/Documents/vault"
+    active = "/mnt/c/Users/jesus/Documents/vault_trabajo"
     if surface == "codex":
         servers = tomllib.loads(_read(DOTFILES_DIR / "config/home/codex-config.toml"))["mcp_servers"]
     elif surface == "cursor":
@@ -81,7 +81,7 @@ def test_mcp_clients_use_active_vault_and_scoped_excalidraw_mount(surface: str) 
     assert canvas_args[canvas_args.index("--mount") + 1] == (
         f"type=bind,src={active}/excalidraw,dst=/workspace/excalidraw"
     )
-    assert "Documents/vault_" not in json.dumps(servers)
+    assert f"{active.removesuffix('_trabajo')}/" not in json.dumps(servers)
 
 
 def test_docs_readme_links_pkc_toolchain() -> None:
