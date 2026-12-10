@@ -1,0 +1,12 @@
+{
+  "wsl2": {
+    "memory": "32GB",
+    "processors": "10",
+    "swap": "8GB",
+    "localhostForwarding": "true"
+  },
+  "experimental": {
+    "autoMemoryReclaim": "gradual",
+    "sparseVhd": "true"
+  }
+}

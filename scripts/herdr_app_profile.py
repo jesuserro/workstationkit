@@ -23,6 +23,23 @@ LAUNCHERS = ("Herdr - Capacity.cmd", "Herdr-Capacity.ps1")
 LOCAL_CI = "local-ci"
 NOTIFIER_FILES = ("Herdr-LocalCI-Notifier.ps1", "Herdr-LocalCI-Notifier.cmd")
 DISTRO = re.compile(r"[A-Za-z0-9._-]{1,64}")
+# Previous WSK-patched entry points from the same immutable source revisions.
+GIT_ECONOMY_BASELINE = {
+    "mods/git-graph/graph.js": "982efb77d1cd329886e17680d8f08c3b7074cbfabe4374f9ff472f4d5b8ae624",
+    "mods/git-panel/main.js": "0cb04de031e15f24d6abe5712dbc79408e53893a1ae9eb8c10add62cbb79fea4",
+}
+
+
+def verify_git_economy_baseline(app, payload):
+    for relative, candidate in sorted(payload.items()):
+        if not relative.startswith(("mods/git-graph/", "mods/git-panel/")):
+            continue
+        existing = read(checked_path(app, relative))
+        if existing is None:
+            continue
+        normalized = existing.replace(b"\r\n", b"\n")
+        if normalized != candidate.replace(b"\r\n", b"\n") and digest(normalized) != GIT_ECONOMY_BASELINE.get(relative):
+            raise ValueError(f"Unadopted Git mod drift: {relative}")
 
 
 def json_bytes(value):
@@ -254,6 +271,8 @@ def render(stage, app_root, machine, local, usage_bar, *, reconcile=False):
     else:
         payload["settings.json"] = (ASSETS / "settings.json").read_bytes()
     payload["keys.json"] = json_bytes(keys)
+    if reconcile:
+        verify_git_economy_baseline(app_root, payload)
     return payload
 
 

@@ -79,6 +79,37 @@ and inspect all nine views on a disposable App setup before live reconciliation.
 DevXKit continues to provide launch placement and Local CI evidence. The
 WorkstationKit profile owns the presentation and installation.
 
+### Git refresh concurrency
+
+HEC reconciliation stages Git Graph and Git Panel from their existing
+third-party pins and applies the WorkstationKit patches. The installed mod
+IDs, layout references and manual refresh actions stay the same. Reconcile
+checks the installed Git mod files against the prior pinned WSK versions
+and the candidate before writing. If it reports unadopted drift, retain
+the locally modified file and review it against the pinned source before
+running reconcile again.
+
+Git Graph runs three repository status reads per scan or picker batch,
+down from eight. The explicit bulk-fetch path is capped at four, down
+from eight. Capacity's existing observation-only patch keeps that path
+disabled. Folder refresh issues up to three Git commands at once,
+down from seven. Git Panel refresh issues the six reads in two batches of
+three. Its background repository peek runs two status reads at a time
+and waits at least 60 seconds between rounds, up from 30 seconds. The
+existing visible-panel, app-focus, refresh and adaptive-backoff guards
+remain in place. These are per-path limits. Watchers, windows and other
+panels can still run concurrently.
+
+Use the existing HEC dry run, apply and rollback commands above with a
+fresh backup path for the candidate. Keep the backup for rollback and
+record a new adoption manifest after validating the result. For a live
+comparison, capture the same repositories, visibility state and manual
+refresh sequence before and after the change, with no full CI run on the
+machine. Record the observed process counts and timings separately from
+these configured limits. No live performance result was measured for this
+change. The [HOME WSL profile](wsl-home-resource-economy.md) is a separate
+operator action.
+
 ## Native Windows workspace
 
 [Issue #30](https://github.com/jesuserro/workstationkit/issues/30) declares a

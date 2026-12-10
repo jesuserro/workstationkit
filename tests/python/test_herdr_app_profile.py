@@ -402,3 +402,21 @@ def test_hec_layout_inventory_and_native_fallbacks():
     assert keys["global"]["ctrl-shift-l"] == "mod.open:wsk-layouts"
     assert keys["global"]["ctrl-shift-f8"] == "layout.switch:capacity"
     assert keys["global"]["ctrl-shift-f11"] == "layout.switch:operations-lab"
+
+
+@pytest.mark.parametrize("name", sorted(profile.GIT_ECONOMY_BASELINE))
+def test_git_economy_accepts_baseline_and_candidate_but_refuses_drift(tmp_path, monkeypatch, name):
+    previous = b"pinned baseline\n"
+    desired = b"pinned candidate\n"
+    monkeypatch.setattr(profile, "GIT_ECONOMY_BASELINE", {name: profile.digest(previous)})
+    path = tmp_path / name
+    path.parent.mkdir(parents=True)
+    for allowed in (None, previous.replace(b"\n", b"\r\n"), desired):
+        if allowed is not None:
+            path.write_bytes(allowed)
+        profile.verify_git_economy_baseline(tmp_path, {name: desired})
+
+    path.write_bytes(b"local edit")
+    with pytest.raises(ValueError, match="Unadopted Git mod drift"):
+        profile.verify_git_economy_baseline(tmp_path, {name: desired})
+    assert path.read_bytes() == b"local edit"

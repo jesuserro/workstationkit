@@ -296,3 +296,34 @@
        if (switching && want !== now) {
          this.showPanel(want, cx);
          return;
+--- a/packages/git-panel/mods/git-panel/main.js
++++ b/packages/git-panel/mods/git-panel/main.js
+@@ -65,7 +65,7 @@ const DEPTH = 6, SURVEY_EVERY = 300000;
+ // With several repositories, how each one stands (branch, changes, ahead, behind) is read this
+ // often, and not sooner than ten times as long as the last round took; for the first PEEK_MOST
+ // of them, PEEK_AT_ONCE at a time. Up to STRIP_MOST are shown as a strip under the header.
+-const PEEK_EVERY = 30000, PEEK_MOST = 12, PEEK_AT_ONCE = 4, STRIP_MOST = 6;
++const PEEK_EVERY = 60000, PEEK_MOST = 12, PEEK_AT_ONCE = 2, STRIP_MOST = 6;
+ // No request runs longer than this (ops.js waits two minutes for the network). One still
+ // marked as running after it was cut off (the mod was reloaded under it), and is let go.
+ const BUSY_MOST = 135000;
+@@ -370,12 +370,16 @@ export default class GitPanel extends View {
+     }
+     this.survey(cwd, on, folder);
+     const ask = (args) => exec("git", [...git.READ, ...args], { cwd: at.root, on });
+-    const [status, refs, stashes, remotes, unstaged, staged] = await Promise.all([
+-      ask(git.statusArgs), ask(git.refArgs), ask(git.stashArgs), ask(["remote"]),
+-      ask(["diff", "--numstat", "-z", "--no-renames"]), ask(["diff", "--cached", "--numstat", "-z", "--no-renames"]),
++    const [status, refs, stashes] = await Promise.all([
++      ask(git.statusArgs), ask(git.refArgs), ask(git.stashArgs),
+     ]);
+     if (status.code !== 0) throw new Error(status.stderr.trim() || "git status failed");
+     if (this.key() !== context) return;
++    const [remotes, unstaged, staged] = await Promise.all([
++      ask(["remote"]), ask(["diff", "--numstat", "-z", "--no-renames"]),
++      ask(["diff", "--cached", "--numstat", "-z", "--no-renames"]),
++    ]);
++    if (this.key() !== context) return;
+     const st = git.parseStatus(status.stdout), dirty = st.staged.length + st.unstaged.length > 0;
+     // The page asked for when this read began: "Load more" may ask for the next one meanwhile.
+     const limit = this.limit;
