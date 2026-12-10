@@ -11,7 +11,7 @@ import { spaces, panes, exec, theme, openOverlay, closeOverlay, props } from "he
 const MOD = "mods/local-ci";
 const MACHINE = @WSL_MACHINE@;
 const COLLECTOR = `${@WSL_APP_ROOT@}/mods/local-ci/collect.py`;
-const POLL_MS = 6000, DETAIL_POLL_MS = 4000, EXEC_TIMEOUT_MS = 30000;
+const POLL_MS = 8000, DETAIL_POLL_MS = 6000, EXEC_TIMEOUT_MS = 30000;
 const DETAIL_WIDTH = 560, DETAIL_HEIGHT = 620;
 const CATEGORIES = [["start", "Start"], ["pass", "Pass"], ["fail", "Fail"], ["timeout", "Timeout"],
   ["cancelled", "Cancelled"], ["interrupted", "Interrupted"], ["hold", "HOLD"], ["unknown", "Unknown"]];
