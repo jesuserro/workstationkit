@@ -97,7 +97,10 @@ down from seven. Git Panel refresh issues the six reads in two batches of
 three. Its background repository peek runs two status reads at a time
 and waits at least 60 seconds between rounds, up from 30 seconds. The
 existing visible-panel, app-focus, refresh and adaptive-backoff guards
-remain in place. These are per-path limits. Watchers, windows and other
+remain in place. Git Graph's remote history polls every 45 seconds when
+idle and reads other remote spaces on demand. A failed refresh keeps the
+last rendered history for that repository and shows a stale banner. An
+unavailable newly selected repository shows its own error. These are per-path limits. Watchers, windows and other
 panels can still run concurrently.
 
 Use the existing HEC dry run, apply and rollback commands above with a
@@ -107,7 +110,9 @@ comparison, capture the same repositories, visibility state and manual
 refresh sequence before and after the change, with no full CI run on the
 machine. Record the observed process counts and timings separately from
 these configured limits. No live performance result was measured for this
-change. The [HOME WSL profile](wsl-home-resource-economy.md) is a separate
+change. To exercise the refresh regression on a disposable pinned stage, run
+`node tests/js/herdr_graph_availability.mjs STAGE/mods/git-graph` after applying
+the Git Graph patch. The [HOME WSL profile](wsl-home-resource-economy.md) is a separate
 operator action.
 
 ## Native Windows workspace
@@ -431,11 +436,17 @@ and the 290 px sidebar are unchanged.
 
 ### What it shows
 
-For every Git worktree registered under the repositories of your Herdr spaces (plus
-remembered and configured roots and the repositories in the DevXKit inventory,
-`$DEVXKIT_REPOS_FILE` or `~/.config/devxkit/repos.toml`, read-only; the notifier therefore works
-when Herdr is closed) on the **WSL machine that runs the CI** and owns the
-evidence, as the same user: project, branch, short SHA, stable worktree identity, mode
+The collector observes explicitly configured Local CI roots and their linked
+worktrees. For roots inferred from Herdr spaces, remembered roots or the general
+DevXKit repository inventory, a checkout must declare validation commands in
+its root `.project.toml`. Generic Git spaces such as vaults stay available in
+Herdr. The snapshot reports a count of inferred worktrees skipped for lack of
+a CI contract. Use `roots add` for an intentional Local CI registration with
+a custom setup. The notifier also uses remembered and configured roots when Herdr
+is closed.
+
+On the **WSL machine that runs the CI**, the collector reads the operator's
+evidence and displays project, branch, short SHA, stable worktree identity, mode
 (full, selective or composite) and execution (sequential or parallel), state, wall elapsed,
 gate-count progress (`passed/total`, never time), **every** concurrently running gate with
 its elapsed time, dependency, resource and slot waits, limits, wall time versus aggregate
@@ -464,7 +475,8 @@ field is always null, so the panel says "none recorded". Local acceptance still 
 `mods/local-ci/collect.py` (standard library only) runs on the WSL machine. It lists worktrees
 with `git worktree list`, runs `devxkit ci observe` in each (four at a time, 25 s timeout,
 read-only, `GIT_OPTIONAL_LOCKS=0`), validates and normalizes only allowlisted fields, and
-keeps a four-second snapshot cache shared by the panel and the notifier. Live worktrees are
+keeps a six-second snapshot cache. The overview samples every eight seconds
+and an open detail view every six seconds. Live worktrees are
 re-read on every refresh; idle ones only when the documented evidence directory
 (`<evidence-base>/<worktree_id>`) changes or after three minutes. Output carries no commands,
 environments, logs, receipt or evidence paths, or absolute paths. State lives outside Git

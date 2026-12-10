@@ -23,10 +23,15 @@ LAUNCHERS = ("Herdr - Capacity.cmd", "Herdr-Capacity.ps1")
 LOCAL_CI = "local-ci"
 NOTIFIER_FILES = ("Herdr-LocalCI-Notifier.ps1", "Herdr-LocalCI-Notifier.cmd")
 DISTRO = re.compile(r"[A-Za-z0-9._-]{1,64}")
-# Previous WSK-patched entry points from the same immutable source revisions.
+# Previous WSK-patched sources and the approved compact Git Graph mod manifest.
 GIT_ECONOMY_BASELINE = {
-    "mods/git-graph/graph.js": "982efb77d1cd329886e17680d8f08c3b7074cbfabe4374f9ff472f4d5b8ae624",
-    "mods/git-panel/main.js": "0cb04de031e15f24d6abe5712dbc79408e53893a1ae9eb8c10add62cbb79fea4",
+    "mods/git-graph/graph.js": {
+        "982efb77d1cd329886e17680d8f08c3b7074cbfabe4374f9ff472f4d5b8ae624",
+        "6846ceba5c56b81d1b21d36de881508b684067abedcfcffcb3792f421ce36bf7",
+    },
+    "mods/git-graph/execute.js": {"54caaa53f33f2cb0fb761c573514842a23884554b82187a4fcacd1b7facd28fc"},
+    "mods/git-graph/mod.json": {"33c61034862bc24f93c6d362614d5fd572699b50b31bf5d3136d03a0a58d3aaf"},
+    "mods/git-panel/main.js": {"0cb04de031e15f24d6abe5712dbc79408e53893a1ae9eb8c10add62cbb79fea4"},
 }
 
 
@@ -38,7 +43,7 @@ def verify_git_economy_baseline(app, payload):
         if existing is None:
             continue
         normalized = existing.replace(b"\r\n", b"\n")
-        if normalized != candidate.replace(b"\r\n", b"\n") and digest(normalized) != GIT_ECONOMY_BASELINE.get(relative):
+        if normalized != candidate.replace(b"\r\n", b"\n") and digest(normalized) not in GIT_ECONOMY_BASELINE.get(relative, ()):
             raise ValueError(f"Unadopted Git mod drift: {relative}")
 
 

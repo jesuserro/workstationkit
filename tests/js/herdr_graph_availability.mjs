@@ -1,0 +1,80 @@
+// Run with the pinned Git Graph mod directory after applying the WSK patch.
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import vm from "node:vm";
+
+const mod = process.argv[2];
+assert.ok(mod, "Supply the patched Git Graph mod directory");
+const graph = await readFile(join(mod, "graph.js"), "utf8");
+const action = await readFile(join(mod, "execute.js"), "utf8");
+function section(first, next) {
+  const start = graph.indexOf(first);
+  const end = graph.indexOf(next, start);
+  assert.ok(start >= 0 && end > start, first);
+  return graph.slice(start, end);
+}
+const denial = await import("data:text/javascript," + encodeURIComponent(action.replace(/^import .*;$/m, "")));
+assert.equal((await denial.executeAction({ type: "checkout" }, {}, {}, () => {
+  assert.fail("read-only Graph invoked Git");
+})).ok, false);
+
+const ok = { code: 0, stdout: "", stderr: "" };
+const readFolder = vm.runInNewContext(section("async function readFolder", "// A row's status:") + "\nreadFolder", {
+  exec: async (program, args) => args.includes("--show-toplevel") ? { ...ok, stdout: "/repo-a" } : ok,
+  READ: [], STATUS: [], logArgs: () => [], parseLog: () => [], parseStatus: () => [], scopeOf: () => "",
+});
+await assert.rejects(readFolder("/repo-a", "core", { limit: 1 }), /History returned no rows/);
+
+let where = { cwd: "/repo-a", on: "core" };
+let result = { root: "/repo-a", base: ["first commit"], signature: "one", scope: "", files: [] };
+let failure;
+let pending;
+const context = {
+  PAGE: 300, SEEN: 24, UNCOMMITTED: "uncommitted",
+  scopeOf: () => "",
+  keep: (map, key, value) => map.set(key, value),
+  sameFiles: () => true,
+  location: () => where,
+  readFolder: async () => { if (failure) throw failure; return result; },
+};
+const Graph = vm.runInNewContext(
+  section("const folderState =", "// Everything the table") +
+  "(class { " + section("  key() {", "  async scan(") + `
+    build() { this.commits = this.base.slice(); this.state = "ready"; this.error = null; }
+  })`, context,
+);
+const view = new Graph();
+view.seen = new Map();
+view.reset();
+const cx = { spawn: fn => { pending = fn(cx); }, notify() {} };
+async function refresh() {
+  view.refresh(cx);
+  await pending;
+}
+
+await refresh();
+assert.equal(view.commits[0], "first commit");
+failure = new Error("transport timeout");
+await refresh();
+assert.equal(view.state, "ready");
+assert.equal(view.commits[0], "first commit");
+assert.equal(view.error, "transport timeout");
+assert.match(graph, /Stale history · Refresh failed/);
+
+failure = null;
+await refresh(); // Identical history must clear the stale marker.
+assert.equal(view.error, null);
+
+failure = Object.assign(new Error("details unavailable"), { root: "/new-root-at-same-folder" });
+await refresh();
+assert.equal(view.state, "error");
+assert.equal(view.root, null);
+
+failure = new Error("other repo unavailable");
+where = { cwd: "/repo-b", on: "core" };
+await refresh();
+assert.equal(view.state, "error");
+assert.equal(view.commits.length, 0);
+assert.equal(view.error, "other repo unavailable");
+console.log("Pinned Graph regression checks passed.");

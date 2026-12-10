@@ -143,12 +143,16 @@ def git(*args, cwd):
     )
 
 
-def make_repo(base, name, branches=()):
+def make_repo(base, name, branches=(), *, ci_contract=True):
     repo = base / name
     repo.mkdir()
     git("init", "-q", "-b", "main", cwd=repo)
     (repo / "file.txt").write_text("fixture")
-    git("add", "file.txt", cwd=repo)
+    if ci_contract:
+        (repo / ".project.toml").write_text(
+            '[project]\nname = "fixture"\n[devxkit.agent.validation]\ncommands = ["true"]\n'
+        )
+    git("add", ".", cwd=repo)
     git("commit", "-qm", "fixture", cwd=repo)
     trees = {"main": repo}
     for branch in branches:
@@ -363,6 +367,28 @@ def test_known_roots_from_herdr_spaces_persist_for_the_windows_notifier(world):
     # The notifier has no Herdr: it still sees the remembered root.
     again = collect.Monitor(world.config, world.state, clock=world.clock, devxkit=world.fake.path)
     assert len(again.snapshot(force=True)["worktrees"]) == 2
+
+
+def test_vault_like_roots_stay_out_of_observe_unless_explicitly_configured(world):
+    vault = make_repo(world.tmp, "vault-like", ci_contract=False)["main"]
+    inventory = world.tmp / "repos.toml"
+    inventory.write_text(f'[[repos]]\npath = "{vault}"\n')
+    world.monitor.inventory = inventory
+    with world.monitor.locked():
+        world.monitor.remember_roots([str(vault)])
+
+    snap = world.monitor.snapshot([str(vault)], force=True)
+    assert snap["problems"] == {"worktrees_without_ci_contract": 1}
+    assert {w["label"] for w in snap["worktrees"]} == {world.main.name, world.feature.name}
+    assert vault.name not in {c["name"] for c in world.fake.calls()}
+
+    config = world.monitor.config()
+    config["roots"].append({"path": str(vault), "evidence_dir": None})
+    world.monitor.save_config(config)
+    world.fake.put(vault.name, observation([]))
+    snap = world.monitor.snapshot(force=True)
+    assert vault.name in {w["label"] for w in snap["worktrees"]}
+    assert vault.name in {c["name"] for c in world.fake.calls() if c["e"] == "start"}
 
 
 def test_snapshot_exports_no_private_paths_logs_commands_or_receipts(world):

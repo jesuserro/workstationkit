@@ -408,7 +408,7 @@ def test_hec_layout_inventory_and_native_fallbacks():
 def test_git_economy_accepts_baseline_and_candidate_but_refuses_drift(tmp_path, monkeypatch, name):
     previous = b"pinned baseline\n"
     desired = b"pinned candidate\n"
-    monkeypatch.setattr(profile, "GIT_ECONOMY_BASELINE", {name: profile.digest(previous)})
+    monkeypatch.setattr(profile, "GIT_ECONOMY_BASELINE", {name: {profile.digest(previous)}})
     path = tmp_path / name
     path.parent.mkdir(parents=True)
     for allowed in (None, previous.replace(b"\n", b"\r\n"), desired):

@@ -47,7 +47,7 @@ MAX_WORKERS = 4
 MAX_ROOTS = 100
 MAX_WORKTREES = 200
 MAX_STEPS = 300
-SNAPSHOT_TTL = 4.0
+SNAPSHOT_TTL = 6.0
 IDLE_REVALIDATE = 30.0
 IDLE_REVALIDATE_HINTED = 180.0
 STALE_AFTER = 90.0
@@ -540,6 +540,27 @@ def worktree_paths(git, root):
     return found
 
 
+def has_ci_contract(root):
+    """Cheap discovery hint for inferred roots. DevXKit validates the actual contract."""
+    try:
+        import tomllib
+
+        contract = Path(root) / ".project.toml"
+        if not contract.is_file():
+            return False
+        with contract.open("rb") as stream:
+            data = stream.read(256 * 1024 + 1)
+        if len(data) > 256 * 1024:
+            return False
+        document = tomllib.loads(data.decode())
+        commands = document["devxkit"]["agent"]["validation"]["commands"]
+    except (ImportError, OSError, ValueError, KeyError, TypeError):
+        return False
+    return isinstance(commands, list) and bool(commands) and all(
+        isinstance(command, str) and command.strip() for command in commands
+    )
+
+
 # ---------------------------------------------------------------- monitor
 
 
@@ -635,15 +656,16 @@ class Monitor:
         configured = self.config()
         entries = {}
         for item in configured["roots"]:
-            entries[item["path"]] = item["evidence_dir"] or configured["evidence_dir"]
+            entries[item["path"]] = (item["evidence_dir"] or configured["evidence_dir"], True)
+        inferred = (configured["evidence_dir"], False)
         for path in self.known_roots():
-            entries.setdefault(path, configured["evidence_dir"])
+            entries.setdefault(path, inferred)
         for path in self.inventory_roots(problems if problems is not None else {}):
-            entries.setdefault(path, configured["evidence_dir"])
+            entries.setdefault(path, inferred)
         for path in extra:
             if isinstance(path, str) and os.path.isabs(path) and os.path.isdir(path):
-                entries.setdefault(path, configured["evidence_dir"])
-        return dict(list(entries.items())[:MAX_ROOTS]), configured["evidence_dir"]
+                entries.setdefault(path, inferred)
+        return dict(list(entries.items())[:MAX_ROOTS])
 
     def discover(self, roots, problems):
         git = self.git
@@ -651,7 +673,7 @@ class Monitor:
             problems["git_missing"] = 1
             return []
         seen, out = set(), []
-        for root, evidence in roots.items():
+        for root, (evidence, explicit) in roots.items():
             try:
                 found = worktree_paths(git, root)
             except CollectorError as error:
@@ -665,6 +687,9 @@ class Monitor:
                 if real in seen or not os.path.isdir(real):
                     continue
                 seen.add(real)
+                if not explicit and not has_ci_contract(real):
+                    problems["worktrees_without_ci_contract"] = problems.get("worktrees_without_ci_contract", 0) + 1
+                    continue
                 out.append({
                     "path": real, "head": item["head"], "branch": item["branch"],
                     "project": main_name, "label": Path(real).name, "evidence_dir": evidence,
@@ -718,7 +743,7 @@ class Monitor:
     def refresh(self, extra_roots=(), previous=None):
         now = self.clock()
         problems = {}
-        roots, _ = self.collect_roots(extra_roots, problems)
+        roots = self.collect_roots(extra_roots, problems)
         discovered = self.discover(roots, problems)
         cache = {item["key"]: item for item in (previous or {}).get("_cache", []) if isinstance(item, dict)}
         cache_out = []
