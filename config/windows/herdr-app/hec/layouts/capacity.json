@@ -186,7 +186,13 @@
             "weight": 1
           },
           "content": {
-            "mod": "git-graph"
+            "mod": "git-graph",
+            "props": {
+              "historyOnlyPaths": [
+                "/mnt/c/Users/jesus/Documents/vault",
+                "/mnt/c/Users/jesus/Documents/vault_trabajo"
+              ]
+            }
           },
           "min": 220
         },

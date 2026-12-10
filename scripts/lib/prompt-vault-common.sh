@@ -4,7 +4,7 @@
 set -euo pipefail
 
 # Local/provisional default for this machine. This is not a semantic contract of the system.
-DEFAULT_AI_PROMPTS_VAULT_ROOT="/mnt/c/Users/jesus/Documents/vault"
+DEFAULT_AI_PROMPTS_VAULT_ROOT="/mnt/c/Users/jesus/Documents/vault_trabajo"
 AI_PROMPTS_RELATIVE_DIR="agents/prompts"
 AI_PROMPT_CATALOG=(
 	"understand-context"

@@ -10,7 +10,7 @@ log_dir = "~/.codex-logs"
 
 [mcp_servers.excalidraw_canvas]
 command = "docker"
-args = ["run", "-i", "--rm", "-e", "EXPRESS_SERVER_URL=http://host.docker.internal:3210", "-e", "ENABLE_CANVAS_SYNC=true", "-e", "EXCALIDRAW_EXPORT_DIR=/workspace/excalidraw", "--mount", "type=bind,src=/mnt/c/Users/jesus/Documents/vault/excalidraw,dst=/workspace/excalidraw", "ghcr.io/yctimlin/mcp_excalidraw:latest"]
+args = ["run", "-i", "--rm", "-e", "EXPRESS_SERVER_URL=http://host.docker.internal:3210", "-e", "ENABLE_CANVAS_SYNC=true", "-e", "EXCALIDRAW_EXPORT_DIR=/workspace/excalidraw", "--mount", "type=bind,src=/mnt/c/Users/jesus/Documents/vault_trabajo/excalidraw,dst=/workspace/excalidraw", "ghcr.io/yctimlin/mcp_excalidraw:latest"]
 enabled = true
 
 [mcp_servers.context7]
@@ -87,7 +87,7 @@ PATH = "/home/jesus/.nix-profile/bin:/etc/profiles/per-user/jesus/bin:/home/jesu
 
 [mcp_servers.obsidian]
 command = "npx"
-args = ["-y", "@bitbonsai/mcpvault", "/mnt/c/Users/jesus/Documents/vault"]
+args = ["-y", "@bitbonsai/mcpvault", "/mnt/c/Users/jesus/Documents/vault_trabajo"]
 enabled = true
 
 [mcp_servers.obsidian.env]

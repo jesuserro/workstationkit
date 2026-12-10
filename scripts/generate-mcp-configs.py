@@ -35,7 +35,7 @@ TMPL_CODEX = REPO_ROOT / "config" / "home" / "codex-config.toml"
 TMPL_OPENCODE = REPO_ROOT / "config" / "home" / "opencode.json"
 
 H = "/home/jesus"
-OBSIDIAN_VAULT_TMPL = "/mnt/c/Users/jesus/Documents/vault"
+OBSIDIAN_VAULT_TMPL = "/mnt/c/Users/jesus/Documents/vault_trabajo"
 EXCALIDRAW_WORKSPACE_HOST_TMPL = f"{OBSIDIAN_VAULT_TMPL}/excalidraw"
 EXCALIDRAW_WORKSPACE_CONTAINER = "/workspace/excalidraw"
 # Minimal PATH for bare npx/uvx MCP entrypoints under client-spawned processes.

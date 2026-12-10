@@ -29,10 +29,14 @@ GIT_ECONOMY_BASELINE = {
         "982efb77d1cd329886e17680d8f08c3b7074cbfabe4374f9ff472f4d5b8ae624",
         "6846ceba5c56b81d1b21d36de881508b684067abedcfcffcb3792f421ce36bf7",
         "2931408144bd16956e9d7c66dd27e3cd3465596b1d01069f8939d77e5c6331fc",
+        "d24179fa50eedc805265965d1307d26ee7ed24a55ff9d11542d331d070d3ebd1",
     },
     "mods/git-graph/execute.js": {"54caaa53f33f2cb0fb761c573514842a23884554b82187a4fcacd1b7facd28fc"},
     "mods/git-graph/mod.json": {"33c61034862bc24f93c6d362614d5fd572699b50b31bf5d3136d03a0a58d3aaf"},
-    "mods/git-panel/main.js": {"0cb04de031e15f24d6abe5712dbc79408e53893a1ae9eb8c10add62cbb79fea4"},
+    "mods/git-panel/main.js": {
+        "0cb04de031e15f24d6abe5712dbc79408e53893a1ae9eb8c10add62cbb79fea4",
+        "e1b364cacf01aec4a1e2482e130fb8bf39dc961f0898fb4d0e43ec0d20df77c1",
+    },
 }
 
 

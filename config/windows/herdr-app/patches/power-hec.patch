@@ -298,7 +298,7 @@
          return;
 --- a/packages/git-panel/mods/git-panel/main.js
 +++ b/packages/git-panel/mods/git-panel/main.js
-@@ -65,7 +65,7 @@ const DEPTH = 6, SURVEY_EVERY = 300000;
+@@ -65,7 +65,7 @@
  // With several repositories, how each one stands (branch, changes, ahead, behind) is read this
  // often, and not sooner than ten times as long as the last round took; for the first PEEK_MOST
  // of them, PEEK_AT_ONCE at a time. Up to STRIP_MOST are shown as a strip under the header.
@@ -307,9 +307,82 @@
  // No request runs longer than this (ops.js waits two minutes for the network). One still
  // marked as running after it was cut off (the mod was reloaded under it), and is let go.
  const BUSY_MOST = 135000;
-@@ -370,12 +370,16 @@ export default class GitPanel extends View {
+@@ -223,6 +223,11 @@
+   // the layout: without this it read only while the layout's own panel was shown.
+   shows() { return Boolean(this.pin) || visible(); }
+
++  manualOnly(cwd, on) {
++    return Boolean(cwd && on && (props()?.manualPaths ?? []).some(
++      (path) => cwd === path || cwd.startsWith(path + "/")));
++  }
++
+   // The folder the pane is in, and the repository chosen for it when one was.
+   folder() { return JSON.stringify(this.where()); }
+
+@@ -300,6 +305,8 @@
+     if (app()?.active === false) { this.away = true; return; }
+     if (this.away) { this.away = false; this.stale = true; }
+     if (!this.shows()) return;
++    const { cwd, on } = this.where();
++    if (this.manualOnly(cwd, on)) return;
+     // Scrolled to the end with the scrollbar, which says nothing as it moves: the wheel does
+     // (`graph()`), and this is for the rest.
+     if (this.view === "graph" && this.nearEnd()) this.loadMore(cx);
+@@ -334,19 +341,26 @@
+     }));
+   }
+
+-  refresh(cx) {
+-    if (this.loading) { this.again = true; return; }
++  refresh(cx, manual = true) {
+     const { cwd, on } = this.where(), context = this.key();
+     if (context !== this.context) {
+       this.reset();
+       this.context = context;
++      this.loading = null;
++      this.again = false;
+       this.showDraft(null);
      }
-     this.survey(cwd, on, folder);
+     if (!cwd) { this.error = "No folder"; return; }
+-    this.loading = true; this.stale = false; this.last = Date.now();
++    const manualOnly = this.manualOnly(this.choice[this.folder()] ?? cwd, on);
++    if (!manual && manualOnly) { this.stale = true; cx.notify(); return; }
++    if (this.loading) { this.again = true; return; }
++    const load = this.loading = {};
++    const current = () => this.loading === load && this.key() === context;
++    this.stale = false; this.last = Date.now();
+     cx.spawn(async (cx) => {
+-      try { await this.read(cwd, on, context); }
+-      catch (e) { if (this.key() === context) this.error = String(e?.message ?? e); }
++      try { await this.read(cwd, on, current, manualOnly); }
++      catch (e) { if (current()) this.error = String(e?.message ?? e); }
++      if (this.loading !== load) return;
+       this.loading = false; this.cost = Date.now() - this.last;
+       if (this.again) { this.again = false; this.stale = true; }
+       cx.notify();
+@@ -354,28 +368,32 @@
+     });
+   }
+
+-  async read(cwd, on, context) {
++  async read(cwd, on, current, manualOnly) {
+     const folder = this.folder(), chosen = this.choice[folder];
+     const at = await ops.probe(chosen ?? cwd, on);
+-    if (this.key() !== context) return;
++    if (!current()) return;
+     if (!at) {
+       // The repository chosen is gone: back to the folder's own. Or the folder is in none:
+       // the first one under it is shown, and the others are in the header's list.
+       const under = chosen ? [] : (await ops.below(cwd, on, DEPTH)).filter((d) => !this.bad.has(d));
+-      if (this.key() !== context) return;
++      if (!current()) return;
+       // One that can't be read is not tried again: it would be chosen, fail, and be chosen.
+       if (chosen) { this.bad.add(chosen); delete this.choice[folder]; } else if (under.length) this.choice[folder] = under[0];
+       if (chosen || under.length) { this.remember("choice", JSON.stringify(this.choice)); this.stale = true; return; }
+       const was = this.context; this.reset(); this.context = was; this.stale = false; this.last = Date.now(); this.error = "Not a git repository"; return;
+     }
+-    this.survey(cwd, on, folder);
++    if (!manualOnly) this.survey(cwd, on, folder);
      const ask = (args) => exec("git", [...git.READ, ...args], { cwd: at.root, on });
 -    const [status, refs, stashes, remotes, unstaged, staged] = await Promise.all([
 -      ask(git.statusArgs), ask(git.refArgs), ask(git.stashArgs), ask(["remote"]),
@@ -318,12 +391,62 @@
 +      ask(git.statusArgs), ask(git.refArgs), ask(git.stashArgs),
      ]);
      if (status.code !== 0) throw new Error(status.stderr.trim() || "git status failed");
-     if (this.key() !== context) return;
+-    if (this.key() !== context) return;
++    if (!current()) return;
 +    const [remotes, unstaged, staged] = await Promise.all([
 +      ask(["remote"]), ask(["diff", "--numstat", "-z", "--no-renames"]),
 +      ask(["diff", "--cached", "--numstat", "-z", "--no-renames"]),
 +    ]);
-+    if (this.key() !== context) return;
++    if (!current()) return;
      const st = git.parseStatus(status.stdout), dirty = st.staged.length + st.unstaged.length > 0;
      // The page asked for when this read began: "Load more" may ask for the next one meanwhile.
      const limit = this.limit;
+@@ -383,7 +401,7 @@
+     let log = null;
+     if (stamp !== this.stamp || at.root !== this.root) {
+       log = await ask(git.logArgs(limit, Boolean(st.oid)));
+-      if (this.key() !== context) return;
++      if (!current()) return;
+     }
+     this.root = at.root; this.on = on; this.common = at.common; this.state = at.state; this.error = null;
+     this.showDraft(JSON.stringify([on ?? null, at.root]));
+@@ -438,7 +456,7 @@
+     if (!survey || survey.repos.length < 2 || survey.peeking) return;
+     if (now - (survey.peekedAt ?? 0) < Math.max(PEEK_EVERY, (survey.peekCost ?? 0) * 10)) return;
+     survey.peeking = true;
+-    const on = survey.on ?? null, roots = survey.repos.slice(0, PEEK_MOST).map((r) => r.root);
++    const on = survey.on ?? null, roots = survey.repos.map((r) => r.root).filter((root) => !this.manualOnly(root, on)).slice(0, PEEK_MOST);
+     cx.spawn(async (cx) => {
+       const began = Date.now(), states = {};
+       try {
+@@ -1437,11 +1455,11 @@
+     for (const [name, value] of Object.entries(this.pending)) localStorage.setItem(name, value);
+     this.pending = {};
+     const shown = this.shows();
+-    if (shown && this.key() !== this.context) this.after(cx, async (cx) => { if (this.key() !== this.context) this.refresh(cx); });
++    if (shown && this.key() !== this.context) this.after(cx, async (cx) => { if (this.key() !== this.context) this.refresh(cx, false); });
+     const index = shown && shared("git-panel.index-changed");
+     if (index && index.at !== this.indexChange && index.root === this.root && (index.on ?? null) === this.on) {
+       this.indexChange = index.at;
+-      this.after(cx, async (cx) => { this.stale = true; this.refresh(cx); });
++      this.after(cx, async (cx) => { this.stale = true; this.refresh(cx, false); });
+     }
+     // A menu or a dialog left something to do. Taken in a task: only one copy gets it.
+     if (ops.waiting()) this.after(cx, async (cx) => {
+@@ -1467,8 +1485,14 @@
+         .on_window_mouse_move((m, cx) => this.drag(m, zoom, tall, cx))
+         .on_window_mouse_up("left", (_m, cx) => this.drop(cx)))
+       .child(this.head(t));
+-    if (!this.root) el.child(div().p(14).text_color(t.dim).child(this.error ?? (this.loading ? "Reading the repository…" : "No folder")));
+-    else el
++    const { cwd, on } = this.where();
++    if (this.manualOnly(this.choice[this.folder()] ?? cwd, on)) {
++      el.child(div().p(8).text_color(t.dim).cursor_pointer()
++        .on_click((_e, cx) => this.refresh(cx))
++        .child(this.error ? "Stale result · Refresh failed · Retry" : "Manual refresh · Scan vault"));
++    }
++    if (!this.root && (this.error || this.loading || !this.manualOnly(cwd, on))) el.child(div().p(14).text_color(t.dim).child(this.error ?? (this.loading ? "Reading the repository…" : "No folder")));
++    if (this.root) el
+       .child(this.view === "refs" ? this.refs(t) : this.graph(t))
+       .child(div().flex_none().relative().h(lower).border_t(1).border_color(this.dragging ? t.accent : t.border)
+         .child(this.detail(t))

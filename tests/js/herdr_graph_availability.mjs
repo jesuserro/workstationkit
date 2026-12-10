@@ -30,13 +30,19 @@ let where = { cwd: "/repo-a", on: "core" };
 let result = { root: "/repo-a", base: ["first commit"], signature: "one", scope: "", files: [] };
 let failure;
 let pending;
+const reads = [];
 const context = {
   PAGE: 300, SEEN: 24, UNCOMMITTED: "uncommitted",
   scopeOf: () => "",
   keep: (map, key, value) => map.set(key, value),
   sameFiles: () => true,
   location: () => where,
-  readFolder: async () => { if (failure) throw failure; return result; },
+  props: () => ({ historyOnlyPaths: ["/vault"] }),
+  readFolder: async (target, on, options) => {
+    reads.push({ target, status: options.status });
+    if (failure) throw failure;
+    return result;
+  },
 };
 const Graph = vm.runInNewContext(
   section("const folderState =", "// Everything the table") +
@@ -77,6 +83,24 @@ await refresh();
 assert.equal(view.state, "error");
 assert.equal(view.commits.length, 0);
 assert.equal(view.error, "other repo unavailable");
+assert.equal(reads[0].status, true);
+
+failure = null;
+where = { cwd: "/vault/nested", on: "core" };
+result = { ...result, root: "/vault" };
+await refresh();
+assert.deepEqual(reads.at(-1), { target: "/vault/nested", status: false });
+const beforeTimer = reads.length;
+view.refresh(cx, true, true);
+view.refresh(cx, false);
+assert.equal(reads.length, beforeTimer);
+await refresh();
+assert.equal(reads.length, beforeTimer + 1);
+assert.equal(reads.at(-1).status, false);
+
+where = { cwd: "/vault-unrelated", on: "core" };
+await refresh();
+assert.equal(reads.at(-1).status, true);
 console.log("Pinned Graph regression checks passed.");
 
 // Exercise the list method against the v0.1.21 builder contract. Its viewport

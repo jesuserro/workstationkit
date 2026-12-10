@@ -14,11 +14,12 @@ make ai-mcp-generate APPLY=1
 
 ## Obsidian vault
 
-The active knowledge base is the configured private vault (a per-machine local path).
-A legacy vault is frozen. The Obsidian MCP in Codex,
-Cursor, and OpenCode is rooted at the active vault; the filesystem launcher
+The technical default is the work vault `vault_trabajo`
+(`/mnt/c/Users/jesus/Documents/vault_trabajo`). The personal vault `vault` is
+used only by explicit selection and is never a default. The Obsidian MCP in
+Codex, Cursor, and OpenCode is rooted at `vault_trabajo`; the filesystem launcher
 includes that same root (`MCP_OBSIDIAN_VAULT_PATH` overrides it explicitly).
-Excalidraw's default workspace is `vault/excalidraw`, with an explicit
+Excalidraw's default workspace is `vault_trabajo/excalidraw`, with an explicit
 `EXCALIDRAW_WORKSPACE_HOST` override for host helpers. Generated MCP clients use
 Docker `--mount type=bind`, which fails if the workspace is absent rather than
 creating it. No vault directories or contents are created or migrated by this
@@ -32,7 +33,7 @@ update described in [PKC_TOOLCHAIN.md](PKC_TOOLCHAIN.md). Build and generation
 alone do not change running clients. Restart clients after authorized activation.
 
 Portable Obsidian skills are externally owned. Inspect their installed vault
-paths separately; Dotfiles does not distribute or rewrite them. Their examples
+paths separately; WorkstationKit does not distribute or rewrite them. Their examples
 and folder conventions must not override the active vault or its organization.
 
 ## Launchers

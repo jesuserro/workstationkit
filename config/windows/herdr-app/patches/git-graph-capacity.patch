@@ -40,7 +40,7 @@
  }
 --- a/mods/git-graph/graph.js
 +++ b/mods/git-graph/graph.js
-@@ -100,23 +100,39 @@ const folderState = () => ({
+@@ -100,23 +100,39 @@
  // (warm) for its history and refs; its uncommitted row comes when it's shown.
  async function readFolder(cwd, on, { all, remotes, limit, status: withStatus = true }) {
    const git = (args) => exec("git", [...READ, ...args], { cwd, on });
@@ -95,7 +95,7 @@
  }
 
  // A row's status: one git call (with the newest tag beside it when tags show),
-@@ -160,9 +176,16 @@ export class Graph {
+@@ -160,9 +176,16 @@
      this.reset();
      this.refresh(cx);
      cx.timer.after(1500, (cx) => this.warm(cx));
@@ -115,7 +115,7 @@
      check();
    }
 
-@@ -189,21 +212,22 @@ export class Graph {
+@@ -189,21 +212,22 @@
 
    // Like manygit: read the folders open in other spaces ahead, one at a time, so switching to one shows it at once.
    warm(cx) {
@@ -142,7 +142,7 @@
            const scope = scopeOf(this);
            const read = await readFolder(cwd, on, { all: this.all, remotes: this.remotes, limit: PAGE, status: false }).catch(() => null);
            if (read && key !== this.context && !this.seen.has(key) && scope === scopeOf(this)) {
-@@ -216,7 +240,7 @@ export class Graph {
+@@ -216,23 +240,30 @@
    }
    // A load belongs to its folder: a new folder starts at once, and a slower
    // load for the old one finds itself stale and drops its result.
@@ -150,8 +150,18 @@
 +  // A timer re-read doesn't search a folder again that held no repositories.
    refresh(cx, full = true, timer = false) {
      const { cwd, on } = location(this.folder), context = this.key();
-     if (context !== this.context) { this.enter(context); full = true; }
-@@ -228,6 +252,8 @@ export class Graph {
+-    if (context !== this.context) { this.enter(context); full = true; }
++    if (context !== this.context) { this.enter(context); full = true; timer = false; }
+     if (!cwd) { this.state = "nofolder"; return; }
+     // A repository opened from the Manygit list loads in place of the folder.
+     const { all, remotes, limit } = this, opened = this.opened;
++    const target = opened ?? cwd;
++    // The layout opts selected Windows-mounted repositories out of worktree scans.
++    const historyOnly = on && (props()?.historyOnlyPaths ?? []).some(
++      (path) => target === path || target.startsWith(path + "/"));
++    if (historyOnly && (timer || !full)) return;
+     const loadKey = JSON.stringify([context, opened]);
+     if (this.loading?.key === loadKey) { this.again = this.again === "full" || full ? "full" : "status"; return; }
      // Each load has its own id: opening a repository and coming back can't revive an older one.
      const id = this.loadSeq = (this.loadSeq ?? 0) + 1;
      this.loading = { key: loadKey, id }; this.again = null;
@@ -160,7 +170,13 @@
      const stale = () => this.loadSeq !== id || this.key() !== context;
      cx.spawn(async (cx) => {
        try {
-@@ -242,19 +268,29 @@ export class Graph {
+         if (full || !this.root) {
+-          const read = await readFolder(opened ?? cwd, on, { all, remotes, limit });
++          const read = await readFolder(target, on, { all, remotes, limit, status: !historyOnly });
+           if (stale()) return;
+           if (read.state === "norepo") {
+             if (opened) { this.state = "error"; this.error = `${tilde(opened, on)} isn't a git repository any more.`; return; }
+@@ -242,23 +273,33 @@
            if (!on) this.watch(read.root, context, cx);
            // A second look that finds nothing new leaves the table as it is.
            const shown = this.state === "ready" || this.state === "empty";
@@ -193,7 +209,12 @@
        } finally {
          if (this.loading?.id === id) {
            this.loading = null; cx.notify();
-@@ -279,7 +315,7 @@ export class Graph {
+-          if (this.again) this.refresh(cx, this.again === "full");
++          if (this.again && !stale()) this.refresh(cx, this.again === "full");
+         }
+       }
+     });
+@@ -279,7 +320,7 @@
      this.workspace = { root: cwd, depth, repos }; this.statuses = statuses; this.cwd = cwd; this.on = on; this.state = "workspace";
      if (!on) { this.watching = "workspace"; this.watchRepos(repos, cx); }
      cx.notify();
@@ -202,7 +223,7 @@
    }
 
    // on: the machine the list was read on, never whatever the panel shows by the time it runs.
-@@ -311,16 +347,17 @@ export class Graph {
+@@ -311,16 +352,17 @@
      }
    }
 
@@ -222,7 +243,7 @@
          const out = await exec("env", FETCH, { cwd: r.path, on }).catch((e) => ({ code: 1, stderr: String(e?.message ?? e) }));
          if (out.code === 0) this.fetchErrors.delete(r.path);
          else { run.failed++; this.fetchErrors.set(r.path, (out.stderr || "git fetch failed").trim().split("\n").pop()); }
-@@ -340,6 +377,7 @@ export class Graph {
+@@ -340,6 +382,7 @@
    // A row's right-click: its remotes and the machine's agents are read first
    // (one quick git call), then the menu opens at the pointer.
    repoMenu(r, cx) {
@@ -230,7 +251,7 @@
      const st = this.statuses.get(r.path), on = this.on, where = on ?? "";
      cx.spawn(async (cx) => {
        const [remotes, agents] = await Promise.all([
-@@ -516,6 +554,7 @@ export class Graph {
+@@ -516,6 +559,7 @@
    }
 
    checkout(part, cx) {
@@ -238,7 +259,7 @@
      const ctx = this.ctx;
      if (part.kind === "branch" && part.name !== ctx.current) cx.spawn(async () => { await perform({ type: "checkout", name: part.name }, {}, ctx); });
      else if (part.kind === "remote") {
-@@ -526,6 +565,7 @@ export class Graph {
+@@ -526,6 +570,7 @@
    }
 
    contextMenu(key, e, cx) {
@@ -246,7 +267,7 @@
      const commit = this.commits[this.index.get(key)];
      if (!commit || !this.ctx) return;
      if (e.bounds?.height) this.scale = e.bounds.height / this.rowH();
-@@ -682,8 +722,8 @@ export class Graph {
+@@ -682,8 +727,8 @@
        .when(Boolean(available()), (e) => e.child(h_flex().id("graph-update").tooltip("View graph update").accessibility_label("View graph update").h(24).px(7).gap(5).flex_none().items_center().rounded(6).text_size(11.5)
          .cursor_pointer().text_color(t.accent).hover((s) => s.bg(t.hover)).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
          .on_click(() => openUpdate()).child(div().size(6).rounded(3).bg(t.accent)).child("Update Graph")))
@@ -257,7 +278,7 @@
          const run = this.fetchAll?.root === ws.root ? this.fetchAll : null;
          return e.child(this.iconButton("graph-fetch-all", "fetch", "Fetch all repositories", run ? `Fetching ${run.done}/${run.total}…` : "Fetch all", Boolean(run), (_e, cx) => this.fetchEvery(cx), t));
        })
-@@ -728,7 +768,7 @@ export class Graph {
+@@ -728,7 +773,7 @@
      this.picking = !this.picking;
      if (this.picking) {
        const { repos, root } = this.workspace, on = this.on;
@@ -266,7 +287,7 @@
      }
      cx.notify();
    }
-@@ -795,7 +835,13 @@ export class Graph {
+@@ -795,7 +840,13 @@
 
    list(t, mono) {
      const colors = laneColors(t), width = this.graphWidth(), count = this.commits.length + (this.hasMore ? 1 : 0);
@@ -281,7 +302,7 @@
        .on_mouse_down("left", (e) => { this.press = { x: (e.local_position?.x ?? 0) / this.unit(), count: e.click_count }; })
        .child(v_virtual_list(this.listId, count, this.listRow(), (i) => this.commits[i]?.hash ?? "more",
          (range, cx) => {
-@@ -812,7 +858,7 @@ export class Graph {
+@@ -812,7 +863,7 @@
          // Rows of a virtual list can't hold their own handlers: the list reports the row's key.
          .on_item_click((key, cx) => this.clicked(key, cx))
          .on_item_secondary_click((key, e, cx) => this.contextMenu(key, e, cx))
@@ -290,7 +311,7 @@
        .child(Scrollbar.vertical(this.listId).viewport_from_layout().absolute().inset_0());
    }
 
-@@ -937,6 +983,9 @@ export class Graph {
+@@ -937,6 +988,9 @@
          if (wide !== this.wide || graphMax !== this.graphMax || resized) { this.wide = wide; this.graphMax = graphMax; cx.notify(); }
        })
        .child(this.header(t))

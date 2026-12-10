@@ -104,7 +104,7 @@ bats_require_minimum_version 1.5.0
 	printf '%s\n' "$output" | grep -Eqx "  - ${HOME}/(workstationkit|dotfiles)"
 	printf '%s\n' "$output" | grep -Fxq "  - ${HOME}/proyectos"
 	printf '%s\n' "$output" | grep -Fxq "  - ${HOME}/.config"
-	printf '%s\n' "$output" | grep -Fxq "  - /mnt/c/Users/jesus/Documents/vault"
+	printf '%s\n' "$output" | grep -Fxq "  - /mnt/c/Users/jesus/Documents/vault_trabajo"
 }
 
 @test "script handles non-resolvable paths with warning" {

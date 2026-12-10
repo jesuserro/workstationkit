@@ -1,0 +1,45 @@
+--- a/mods/metro-projects/main.js
++++ b/mods/metro-projects/main.js
+@@ -3,7 +3,7 @@
+ // shared state. It sits in a block of no size in the status bar, so it runs whether or not the sidebar's list shows.
+
+ import { View, div } from "gpui-kit";
+-import { agents, spaces, panes, machines, exec, appHome, home, shared, setShared, watchFolder, window } from "herdr";
++import { agents, spaces, panes, machines, exec, appHome, home, shared, setShared, watchFolder, window, props } from "herdr";
+ import { namer } from "./name.js";
+ import { untrackedLines } from "./untracked.js";
+
+@@ -214,7 +214,11 @@
+     try {
+       // No optional locks: a status that touched the index would wake the watch again.
+       // Writes nothing under .git (index lock, fsmonitor cookie): watch() would wake on it.
+-      const r = await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v2", "--branch"], { cwd, on });
++      const historyOnly = on && (props()?.historyOnlyPaths ?? []).some(
++        (path) => cwd === path || cwd.startsWith(path + "/"));
++      const r = historyOnly
++        ? await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on })
++        : await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v2", "--branch"], { cwd, on });
+       if (r.code !== 0) {
+         // Only git's own "no" is remembered as no repo; anything else is asked again.
+         if (!/not a git repository/i.test(r.stderr)) this.unsure.add(key);
+@@ -222,13 +226,19 @@
+         return;
+       }
+       // The repo's own .git folder names it; a worktree's top differs from it.
+-      const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
++      const top = historyOnly ? r : await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
+       const common = await exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, on });
+       const repo = common.stdout.trim();
+       const name = repo.endsWith("/.git") ? base(repo.slice(0, -5)) : base(repo).replace(/\.git$/, "");
+       const info = { name, branch: null, ahead: 0, behind: 0, add: 0, del: 0, repo: JSON.stringify([on, repo]), top: top.stdout.trim(), linked: repo !== `${top.stdout.trim()}/.git` };
+       // Every checkout of the repo, so the ones no space shows are listed under it too.
+       await this.readTrees(info.repo, cwd, on);
++      if (historyOnly) {
++        const branch = await exec("git", ["symbolic-ref", "-q", "--short", "HEAD"], { cwd, on });
++        info.branch = branch.code === 0 ? branch.stdout.trim() : null;
++        this.git[key] = info;
++        return;
++      }
+       for (const line of r.stdout.split("\n")) {
+         if (line.startsWith("# branch.head ")) info.branch = line.slice(14);
+         else if (line.startsWith("# branch.ab ")) {

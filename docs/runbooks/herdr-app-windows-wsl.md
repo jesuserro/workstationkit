@@ -103,16 +103,30 @@ last rendered history for that repository and shows a stale banner. An
 unavailable newly selected repository shows its own error. These are per-path limits. Watchers, windows and other
 panels can still run concurrently.
 
-Use the existing HEC dry run, apply and rollback commands above with a
-fresh backup path for the candidate. Keep the backup for rollback and
-record a new adoption manifest after validating the result. For a live
-comparison, capture the same repositories, visibility state and manual
-refresh sequence before and after the change, with no full CI run on the
-machine. Record the observed process counts and timings separately from
-these configured limits. No live performance result was measured for this
-change. To exercise the refresh regression on a disposable pinned stage, run
-`node tests/js/herdr_graph_availability.mjs STAGE/mods/git-graph` after applying
-the Git Graph patch. The [HOME WSL profile](wsl-home-resource-economy.md) is a separate
+Capacity declares history-only paths for the two Windows-mounted vaults.
+Entering a matching vault or using Graph's Refresh reads commit and ref
+metadata. Graph skips working-tree status and background refresh for those paths.
+The last valid history stays visible with **Stale history · Refresh failed** if
+a refresh fails. An earlier visit's result cannot replace the current Graph.
+
+Metro still lists the vault repos, branches, and worktrees. It skips vault
+change counts, including the diff and untracked-file line counts used for
+those badges. Power Tools' Git Panel offers **Manual refresh · Scan vault**
+for an explicit worktree read and excludes vaults from repository-list peeks.
+The native Files and Changes drawers start closed in Capacity and Metro.
+When opened, they share the installed App's status cache. Changes still
+computes its diff statistics and selected-file preview. These explicit
+drawers can be slow on Windows-mounted vaults. Pipelines discovers repository
+and default-branch metadata through the registered Core.
+
+Use the existing HEC dry run and rollback with a fresh private backup.
+Review local layout or mod drift before applying. For a live comparison,
+record the same spaces, drawer visibility and refresh sequence with the full
+CI slot idle. In Herdr App use the App-only restart command if reload is
+needed. Verify Core and terminal identities before and after the change,
+then restore the prior layout and space. Run
+`node tests/js/herdr_graph_availability.mjs STAGE/mods/git-graph` against the
+patched pin to check the Graph behavior. The [HOME WSL profile](wsl-home-resource-economy.md) is a separate
 operator action.
 
 ## Native Windows workspace
