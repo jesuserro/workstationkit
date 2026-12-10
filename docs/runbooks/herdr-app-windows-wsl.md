@@ -108,6 +108,9 @@ Entering a matching vault or using Graph's Refresh reads commit and ref
 metadata. Graph skips working-tree status and background refresh for those paths.
 The last valid history stays visible with **Stale history · Refresh failed** if
 a refresh fails. An earlier visit's result cannot replace the current Graph.
+If Core refuses a foreground read with "execs are running already", Graph retries it once
+after about 2.5 seconds. A folder, scope or newer refresh cancels that retry, a second
+refusal stays an error until Refresh, and timer polls never retry.
 
 Metro still lists the vault repos, branches, and worktrees. It skips vault
 change counts, including the diff and untracked-file line counts used for

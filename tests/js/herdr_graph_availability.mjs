@@ -53,7 +53,8 @@ const Graph = vm.runInNewContext(
 const view = new Graph();
 view.seen = new Map();
 view.reset();
-const cx = { spawn: fn => { pending = fn(cx); }, notify() {} };
+const timers = [];
+const cx = { spawn: fn => { pending = fn(cx); }, notify() {}, timer: { after: (ms, fn) => timers.push({ ms, fn }) } };
 async function refresh() {
   view.refresh(cx);
   await pending;
@@ -101,6 +102,51 @@ assert.equal(reads.at(-1).status, false);
 where = { cwd: "/vault-unrelated", on: "core" };
 await refresh();
 assert.equal(reads.at(-1).status, true);
+
+// A cold read refused by Core's exec cap gets one delayed retry, never a poll.
+const full = new Error("`herdr.exec`: 16 execs are running already");
+const runRetry = async () => { timers.shift().fn(cx); await pending; };
+timers.length = 0; failure = full; where = { cwd: "/repo-c", on: "core" };
+result = { ...result, root: "/repo-c" };
+await refresh();
+assert.equal(view.state, "error");
+assert.equal(timers.length, 1);
+assert.ok(timers[0].ms >= 2000 && timers[0].ms <= 3000);
+failure = null; await runRetry();
+assert.equal(view.state, "ready");
+assert.equal(view.error, null);
+assert.equal(timers.length, 0);
+
+failure = full; where = { cwd: "/repo-e", on: "core" };
+await refresh(); assert.equal(timers.length, 1);
+await runRetry(); // still full: shown as an error, no second retry
+assert.equal(view.state, "error");
+assert.equal(timers.length, 0);
+
+failure = full; where = { cwd: "/repo-f", on: "core" };
+await refresh(); assert.equal(timers.length, 1);
+where = { cwd: "/repo-g", on: "core" }; failure = null;
+let seen = reads.length; await runRetry(); // folder changed: obsolete
+assert.equal(reads.length, seen);
+
+failure = full; where = { cwd: "/repo-h", on: "core" };
+await refresh(); assert.equal(timers.length, 1);
+failure = null; await refresh(); // newer manual refresh supersedes the retry
+seen = reads.length; await runRetry();
+assert.equal(reads.length, seen);
+
+failure = new Error("transport timeout"); where = { cwd: "/repo-i", on: "core" };
+await refresh();
+assert.equal(timers.length, 0);
+failure = full; view.refresh(cx, true, true); await pending; // a timer poll never retries
+assert.equal(timers.length, 0);
+
+failure = full; where = { cwd: "/vault/nested", on: "core" };
+await refresh(); assert.equal(timers.length, 1);
+failure = null; seen = reads.length; await runRetry();
+assert.equal(reads.length, seen + 1);
+assert.deepEqual(reads.at(-1), { target: "/vault/nested", status: false });
+assert.ok(reads.every((read) => read.target.startsWith("/vault/") ? read.status === false : true));
 console.log("Pinned Graph regression checks passed.");
 
 // Exercise the list method against the v0.1.21 builder contract. Its viewport

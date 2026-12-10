@@ -30,6 +30,7 @@ GIT_ECONOMY_BASELINE = {
         "6846ceba5c56b81d1b21d36de881508b684067abedcfcffcb3792f421ce36bf7",
         "2931408144bd16956e9d7c66dd27e3cd3465596b1d01069f8939d77e5c6331fc",
         "d24179fa50eedc805265965d1307d26ee7ed24a55ff9d11542d331d070d3ebd1",
+        "a5d71962b8f2b67e2dfb519b6ca006489d677fd25ecacafb5f26e13a34cc8b59",
     },
     "mods/git-graph/execute.js": {"54caaa53f33f2cb0fb761c573514842a23884554b82187a4fcacd1b7facd28fc"},
     "mods/git-graph/mod.json": {"33c61034862bc24f93c6d362614d5fd572699b50b31bf5d3136d03a0a58d3aaf"},

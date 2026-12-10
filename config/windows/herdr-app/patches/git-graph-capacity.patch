@@ -142,13 +142,14 @@
            const scope = scopeOf(this);
            const read = await readFolder(cwd, on, { all: this.all, remotes: this.remotes, limit: PAGE, status: false }).catch(() => null);
            if (read && key !== this.context && !this.seen.has(key) && scope === scopeOf(this)) {
-@@ -216,23 +240,30 @@
+@@ -216,23 +240,31 @@
    }
    // A load belongs to its folder: a new folder starts at once, and a slower
    // load for the old one finds itself stale and drops its result.
 -  // timer: the 15 s re-read, which doesn't search a folder again that held no repositories.
+-  refresh(cx, full = true, timer = false) {
 +  // A timer re-read doesn't search a folder again that held no repositories.
-   refresh(cx, full = true, timer = false) {
++  refresh(cx, full = true, timer = false, retry = false) {
      const { cwd, on } = location(this.folder), context = this.key();
 -    if (context !== this.context) { this.enter(context); full = true; }
 +    if (context !== this.context) { this.enter(context); full = true; timer = false; }
@@ -164,6 +165,7 @@
      if (this.loading?.key === loadKey) { this.again = this.again === "full" || full ? "full" : "status"; return; }
      // Each load has its own id: opening a repository and coming back can't revive an older one.
      const id = this.loadSeq = (this.loadSeq ?? 0) + 1;
++    if (!retry) this.capRetry = 0;
      this.loading = { key: loadKey, id }; this.again = null;
 +    if (on && full) this.remotePollAt = Date.now();
 +    const previousRoot = this.root;
@@ -176,7 +178,7 @@
            if (stale()) return;
            if (read.state === "norepo") {
              if (opened) { this.state = "error"; this.error = `${tilde(opened, on)} isn't a git repository any more.`; return; }
-@@ -242,23 +273,33 @@
+@@ -242,23 +274,40 @@
            if (!on) this.watch(read.root, context, cx);
            // A second look that finds nothing new leaves the table as it is.
            const shown = this.state === "ready" || this.state === "empty";
@@ -205,6 +207,13 @@
 +          if (this.root !== previousRoot || (e?.root && e.root !== previousRoot)) this.root = null;
 +          if (!this.root || (this.state !== "ready" && this.state !== "empty")) this.state = "error";
 +          this.error = String(e?.message ?? e).trim() || "Repository read failed";
++          // Core's exec cap can refuse a cold read: retry that foreground load once, never a poll.
++          if (!timer && !this.capRetry && /execs are running already/i.test(this.error)) {
++            this.capRetry = id;
++            cx.timer.after(2500, (cx) => {
++              if (this.capRetry === id && this.loadSeq === id && !this.loading && this.key() === context) this.refresh(cx, full, false, true);
++            });
++          }
 +        }
        } finally {
          if (this.loading?.id === id) {
@@ -214,7 +223,7 @@
          }
        }
      });
-@@ -279,7 +320,7 @@
+@@ -279,7 +328,7 @@
      this.workspace = { root: cwd, depth, repos }; this.statuses = statuses; this.cwd = cwd; this.on = on; this.state = "workspace";
      if (!on) { this.watching = "workspace"; this.watchRepos(repos, cx); }
      cx.notify();
@@ -223,7 +232,7 @@
    }
 
    // on: the machine the list was read on, never whatever the panel shows by the time it runs.
-@@ -311,16 +352,17 @@
+@@ -311,16 +360,17 @@
      }
    }
 
@@ -243,7 +252,7 @@
          const out = await exec("env", FETCH, { cwd: r.path, on }).catch((e) => ({ code: 1, stderr: String(e?.message ?? e) }));
          if (out.code === 0) this.fetchErrors.delete(r.path);
          else { run.failed++; this.fetchErrors.set(r.path, (out.stderr || "git fetch failed").trim().split("\n").pop()); }
-@@ -340,6 +382,7 @@
+@@ -340,6 +390,7 @@
    // A row's right-click: its remotes and the machine's agents are read first
    // (one quick git call), then the menu opens at the pointer.
    repoMenu(r, cx) {
@@ -251,7 +260,7 @@
      const st = this.statuses.get(r.path), on = this.on, where = on ?? "";
      cx.spawn(async (cx) => {
        const [remotes, agents] = await Promise.all([
-@@ -516,6 +559,7 @@
+@@ -516,6 +567,7 @@
    }
 
    checkout(part, cx) {
@@ -259,7 +268,7 @@
      const ctx = this.ctx;
      if (part.kind === "branch" && part.name !== ctx.current) cx.spawn(async () => { await perform({ type: "checkout", name: part.name }, {}, ctx); });
      else if (part.kind === "remote") {
-@@ -526,6 +570,7 @@
+@@ -526,6 +578,7 @@
    }
 
    contextMenu(key, e, cx) {
@@ -267,7 +276,7 @@
      const commit = this.commits[this.index.get(key)];
      if (!commit || !this.ctx) return;
      if (e.bounds?.height) this.scale = e.bounds.height / this.rowH();
-@@ -682,8 +727,8 @@
+@@ -682,8 +735,8 @@
        .when(Boolean(available()), (e) => e.child(h_flex().id("graph-update").tooltip("View graph update").accessibility_label("View graph update").h(24).px(7).gap(5).flex_none().items_center().rounded(6).text_size(11.5)
          .cursor_pointer().text_color(t.accent).hover((s) => s.bg(t.hover)).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
          .on_click(() => openUpdate()).child(div().size(6).rounded(3).bg(t.accent)).child("Update Graph")))
@@ -278,7 +287,7 @@
          const run = this.fetchAll?.root === ws.root ? this.fetchAll : null;
          return e.child(this.iconButton("graph-fetch-all", "fetch", "Fetch all repositories", run ? `Fetching ${run.done}/${run.total}…` : "Fetch all", Boolean(run), (_e, cx) => this.fetchEvery(cx), t));
        })
-@@ -728,7 +773,7 @@
+@@ -728,7 +781,7 @@
      this.picking = !this.picking;
      if (this.picking) {
        const { repos, root } = this.workspace, on = this.on;
@@ -287,7 +296,7 @@
      }
      cx.notify();
    }
-@@ -795,7 +840,13 @@
+@@ -795,7 +848,13 @@
 
    list(t, mono) {
      const colors = laneColors(t), width = this.graphWidth(), count = this.commits.length + (this.hasMore ? 1 : 0);
@@ -302,7 +311,7 @@
        .on_mouse_down("left", (e) => { this.press = { x: (e.local_position?.x ?? 0) / this.unit(), count: e.click_count }; })
        .child(v_virtual_list(this.listId, count, this.listRow(), (i) => this.commits[i]?.hash ?? "more",
          (range, cx) => {
-@@ -812,7 +863,7 @@
+@@ -812,7 +871,7 @@
          // Rows of a virtual list can't hold their own handlers: the list reports the row's key.
          .on_item_click((key, cx) => this.clicked(key, cx))
          .on_item_secondary_click((key, e, cx) => this.contextMenu(key, e, cx))
@@ -311,7 +320,7 @@
        .child(Scrollbar.vertical(this.listId).viewport_from_layout().absolute().inset_0());
    }
 
-@@ -937,6 +988,9 @@
+@@ -937,6 +996,9 @@
          if (wide !== this.wide || graphMax !== this.graphMax || resized) { this.wide = wide; this.graphMax = graphMax; cx.notify(); }
        })
        .child(this.header(t))
@@ -323,7 +332,7 @@
        .when(ready, (e) => e.child(this.toolbar(t)).child(this.columns(t, this.graphWidth())).child(this.list(t, mono))
 --- a/mods/git-graph/update.js
 +++ b/mods/git-graph/update.js
-@@ -7,7 +7,7 @@ import { v_flex, h_flex, TextView } from "gpui-base";
+@@ -7,7 +7,7 @@
  import { props, shared, setShared, closeOverlay, openOverlay, theme, settings } from "herdr";
 
  export const VERSION = "0.3.3";
