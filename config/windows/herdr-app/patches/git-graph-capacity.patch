@@ -266,7 +266,31 @@
      }
      cx.notify();
    }
-@@ -937,6 +977,9 @@ export class Graph {
+@@ -795,7 +835,13 @@ export class Graph {
+
+   list(t, mono) {
+     const colors = laneColors(t), width = this.graphWidth(), count = this.commits.length + (this.hasMore ? 1 : 0);
+-    return div().flex_1().min_h(0).relative()
++    const height = this.listViewportPx === undefined ? this.rowH() : Math.floor(this.listViewportPx / (settings().zoom ?? 1));
++    // Herdr's lazy list needs a definite viewport. Measure the flex slot and
++    // keep the list out of its size calculation so a resize can shrink it too.
++    return div().id(`${this.listId}-viewport`).flex_1().min_h(0).relative().overflow_hidden()
++      .on_size_change((size, cx) => {
++        if (size.height !== this.listViewportPx) { this.listViewportPx = size.height; cx.notify(); }
++      })
+       .on_mouse_down("left", (e) => { this.press = { x: (e.local_position?.x ?? 0) / this.unit(), count: e.click_count }; })
+       .child(v_virtual_list(this.listId, count, this.listRow(), (i) => this.commits[i]?.hash ?? "more",
+         (range, cx) => {
+@@ -812,7 +858,7 @@ export class Graph {
+         // Rows of a virtual list can't hold their own handlers: the list reports the row's key.
+         .on_item_click((key, cx) => this.clicked(key, cx))
+         .on_item_secondary_click((key, e, cx) => this.contextMenu(key, e, cx))
+-        .size_full())
++        .absolute().top(0).left(0).w_full().h(height))
+       .child(Scrollbar.vertical(this.listId).viewport_from_layout().absolute().inset_0());
+   }
+
+@@ -937,6 +983,9 @@ export class Graph {
          if (wide !== this.wide || graphMax !== this.graphMax || resized) { this.wide = wide; this.graphMax = graphMax; cx.notify(); }
        })
        .child(this.header(t))

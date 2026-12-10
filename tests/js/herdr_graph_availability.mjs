@@ -78,3 +78,54 @@ assert.equal(view.state, "error");
 assert.equal(view.commits.length, 0);
 assert.equal(view.error, "other repo unavailable");
 console.log("Pinned Graph regression checks passed.");
+
+// Exercise the list method against the v0.1.21 builder contract. Its viewport
+// must remain finite as the panel shrinks and as window pixels change scale.
+const element = () => {
+  const calls = new Map();
+  return new Proxy({ calls }, {
+    get(target, name, self) {
+      if (name in target) return target[name];
+      return (...args) => { calls.set(name, args); return self; };
+    },
+  });
+};
+let zoom = 1.25, list;
+const renderList = vm.runInNewContext(
+  "(class { " + section("  list(t, mono) {", "  detailsPane(") + "}).prototype.list",
+  {
+    div: element, laneColors: () => [], settings: () => ({ zoom }), PAGE: 300,
+    v_virtual_list(id, count, extent, key, render) {
+      const node = element();
+      list = { id, count, extent, key, render, node };
+      return node;
+    },
+    Scrollbar: { vertical: element },
+  },
+);
+let notifications = 0;
+const notify = { notify() { notifications++; } };
+const listView = {
+  listId: "fixture-rows", commits: [{ hash: "one" }, { hash: "two" }],
+  rowH: () => 24, listRow: () => 24, graphWidth: () => 60,
+  row: (index) => "row " + index,
+};
+let viewport = renderList.call(listView, {}, "");
+assert.equal(list.node.calls.get("h")?.[0], 24, "first-frame list needs an explicit height");
+const resize = viewport.calls.get("on_size_change")[0];
+resize({ height: 300 }, notify);
+resize({ height: 300 }, notify);
+assert.equal(notifications, 1);
+viewport = renderList.call(listView, {}, "");
+assert.equal(list.node.calls.get("h")[0], 240);
+assert.equal(list.count, 2);
+assert.equal(list.key(1), "two");
+assert.deepEqual(Array.from(list.render({ start: 0, end: 2 })), ["row 0", "row 1"]);
+
+viewport.calls.get("on_size_change")[0]({ height: 125 }, notify);
+renderList.call(listView, {}, "");
+assert.equal(list.node.calls.get("h")[0], 100);
+zoom = 1;
+renderList.call(listView, {}, "");
+assert.equal(list.node.calls.get("h")[0], 125);
+console.log("Pinned Graph viewport, ranges, keys, resize and zoom checks passed.");
