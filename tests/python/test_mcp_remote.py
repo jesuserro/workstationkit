@@ -92,3 +92,13 @@ def test_opencode_v2_disabled_and_legacy_config_are_not_active(tmp_path):
     path.write_text(json.dumps({"mcp": {"neon": {"type": "remote", "url": URL}}}))
     with pytest.raises(ValueError, match="mcp.servers"):
         g.parse_opencode_template(path)
+
+
+@pytest.mark.parametrize("body", ["a" * 36, "Ab._-" * 103 + "Z"], ids=["legacy", "stateless"])
+def test_manifest_flags_github_app_tokens_without_echoing_them(body):
+    validator = load("validate_mcp_manifest", "scripts/validate-mcp-manifest.py")
+    token = "ghs_" + body
+    values = [token, f"Authorization: Bearer {token}", f'GITHUB_TOKEN="{token}"']
+    assert validator.scan_strings_for_leaks(values, "notes") == [
+        f"possible token pattern in value at notes[{index}]" for index in range(len(values))
+    ]

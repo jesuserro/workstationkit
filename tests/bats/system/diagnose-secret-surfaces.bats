@@ -74,3 +74,15 @@ teardown() {
 	[[ "${status}" -eq 0 ]]
 	[[ "${output}" == *"Read-only"* ]]
 }
+
+@test "GitHub App tokens are detected and fully redacted in each context" {
+	local token context
+	for token in "ghs_$(printf 'a%.0s' {1..36})" "ghs_$(printf 'Ab._-%.0s' {1..103})Z"; do
+		for context in '%s' 'Authorization: Bearer %s' 'GITHUB_TOKEN="%s"'; do
+			printf "${context}\n" "${token}" >"${FIXTURE_DIR}/installation.txt"
+			run "${SCRIPT}" "${FIXTURE_DIR}/installation.txt"
+			[[ "${status}" -eq 1 ]]
+			[[ "${output}" == *$'\n'"1:$(printf "${context}" '<redacted>')"$'\n'* ]]
+		done
+	done
+}

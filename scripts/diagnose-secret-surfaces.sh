@@ -36,6 +36,7 @@ line = sys.stdin.read().rstrip("\n")
 
 patterns = [
     (re.compile(r"ghp_[A-Za-z0-9_]{10,}"), "ghp_<redacted>"),
+    (re.compile(r"ghs_[A-Za-z0-9._-]{36,}"), "<redacted>"),
     (re.compile(r"github_pat_[A-Za-z0-9_]{10,}"), "github_pat_<redacted>"),
     (
         re.compile(
@@ -58,7 +59,7 @@ sys.stdout.write(line)
 '
 }
 
-GREP_PATTERN='GH_TOKEN|GITHUB_TOKEN|GITHUB_PERSONAL_ACCESS_TOKEN|ghp_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|POSTGRES_DSN|[A-Za-z0-9_]+_(TOKEN|PASSWORD|SECRET|KEY)=|MINIO_[A-Za-z0-9_]+='
+GREP_PATTERN='GH_TOKEN|GITHUB_TOKEN|GITHUB_PERSONAL_ACCESS_TOKEN|ghp_[A-Za-z0-9_]{20,}|ghs_[A-Za-z0-9._-]{36,}|github_pat_[A-Za-z0-9_]{20,}|POSTGRES_DSN|[A-Za-z0-9_]+_(TOKEN|PASSWORD|SECRET|KEY)=|MINIO_[A-Za-z0-9_]+='
 
 declare -a SCAN_PATHS=()
 if (($# > 0)); then

@@ -78,6 +78,7 @@ function Get-CleanText {
   $text = [string]$Value
   $text = $text -replace "`e\[[0-9;?]*[ -/]*[@-~]", ""
   $text = $text -replace "[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", ""
+  $text = $text -replace "(?i)ghs_[A-Za-z0-9._-]{36,}", "<redacted-token>"
   $text = $text -replace "(?i)\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+", "<redacted-token>"
   $text = $text -replace "(?i)\b(Bearer|token)\s+[A-Za-z0-9._~+/=-]+", '$1 <redacted>'
   $text = $text -replace "(?i)[A-Z]:\\Users\\[^\\\s]+", "%USERPROFILE%"

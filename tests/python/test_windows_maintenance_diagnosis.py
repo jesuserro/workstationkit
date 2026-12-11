@@ -514,3 +514,22 @@ $script:lines -join ','
     warn_set = '@("WARN", "HELD", "CANDIDATE", "RESTART_REQUIRED", "RESTART_UNKNOWN")'
     assert text.count(warn_set) == 3
     assert '"RESTART_UNKNOWN", "SKIPPED", "FAIL")' in text
+
+
+@pytest.mark.parametrize("body", ["a" * 36, "Ab._-" * 103 + "Z"], ids=["legacy", "stateless"])
+def test_github_app_tokens_are_fully_redacted(tmp_path, body):
+    manual = ROOT / "scripts/maintenance/manual-windows.ps1"
+    script = ps_functions(manual, ["Get-CleanText"])
+    token = "ghs_" + body
+    script += f"""
+Get-CleanText '{token}'
+Get-CleanText 'Authorization: Bearer {token}'
+Get-CleanText 'GITHUB_TOKEN="{token}"'
+"""
+    result = powershell(script, tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [
+        "<redacted-token>",
+        "Authorization: Bearer <redacted-token>",
+        'GITHUB_TOKEN="<redacted-token>"',
+    ]
