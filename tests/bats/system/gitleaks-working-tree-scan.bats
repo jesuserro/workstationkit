@@ -159,3 +159,20 @@ PY
 	run grep -F '(^|/)\.gitnexus/' "${DOTFILES_DIR}/.gitleaks.toml"
 	[[ "${status}" -eq 0 ]]
 }
+
+@test "repository gitleaks config detects complete stateless GitHub App tokens" {
+	require_gitleaks
+	local token
+	token="ghs_$(printf 'Ab._-%.0s' {1..103})Z"
+	printf 'Authorization: Bearer %s\n' "${token}" >"${FAKE_REPO}/installation.txt"
+	cp "${DOTFILES_DIR}/.gitleaks.toml" "${FAKE_REPO}/.gitleaks.toml"
+
+	run gitleaks dir --no-banner --config "${FAKE_REPO}/.gitleaks.toml" \
+		--report-format json --report-path "${TEST_TEMP_DIR}/report.json" \
+		"${FAKE_REPO}/installation.txt"
+	[[ "${status}" -eq 1 ]]
+	# Inspect only the synthetic report, without echoing the matched value.
+	jq -e --arg token "${token}" \
+		'any(.[]; .RuleID == "wsk-github-app-installation-token" and .Secret == $token)' \
+		"${TEST_TEMP_DIR}/report.json"
+}

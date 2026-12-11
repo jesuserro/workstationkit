@@ -12,3 +12,13 @@ paths = [
   # ignored caches are not traversed; this remains defense in depth.
   '''(^|/)\.gitnexus/''',
 ]
+
+# The built-in github-app-token rule covers 36-character alphanumeric bodies.
+[[rules]]
+id = "wsk-github-app-installation-token"
+description = "GitHub App installation token with a variable-length body"
+regex = '''ghs_[A-Za-z0-9._-]{36,}'''
+keywords = ["ghs_"]
+
+[[rules.allowlists]]
+regexes = ['''^ghs_[A-Za-z0-9]{36}$''']
