@@ -122,6 +122,8 @@ controls to Herdr's Apache-2.0 layout examples. Power Tools and its Agent Usage
 view remain under their upstream terms. Power Tools' root NOTICE and nested
 component licenses are staged with the selected mod directories. The Windows
 Agent Usage adaptation binds paths to the registered WSL user and Core and
-keeps Docker session collection opt-in. WorkstationKit derives its Agents
-enhancement from a verified operator-installed native Agents asset at staging
-time under the existing native Agents contract.
+keeps Docker session collection opt-in. The Power Tools Git Panel and Git
+Diff adaptation adds a fixed diff block that only the Power Tools layout
+enables. WorkstationKit derives its Agents enhancement from a verified
+operator-installed native Agents asset at staging time under the existing
+native Agents contract.

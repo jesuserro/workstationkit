@@ -21,10 +21,17 @@ function element() {
   });
 }
 
-function chooser(layouts, { active = "capacity", overlay = "dialog" } = {}) {
+function chooser(layouts, { active = "capacity", overlay = "dialog", exec, checking = false } = {}) {
   const actions = [];
+  const probes = [];
   const herdr = {
     layouts,
+    checking: () => checking,
+    exec: async (...args) => {
+      probes.push(args);
+      if (!exec) throw Error("fixture: no probe");
+      return exec(...args);
+    },
     props: () => ({ overlay }),
     shared: () => active,
     theme: () => ({ selection: "selected" }),
@@ -32,10 +39,25 @@ function chooser(layouts, { active = "capacity", overlay = "dialog" } = {}) {
     run: (...args) => actions.push(args),
   };
   const load = new Function("View", "div", "v_flex", "h_flex", "herdr",
-    source.replace(/^import .*;$/gm, "").replace("export default class", "return class"));
+    source.replace(/^import .*;$/gm, "").replace("export default class", "return class")
+      .replace("@WSL_APP_ROOT@", JSON.stringify("/fixture/app")).replace("@WSL_MACHINE@", JSON.stringify("fixture-wsl")));
   const Layouts = load(class {}, element, element, element, herdr);
-  return { view: new Layouts(), actions };
+  return { view: new Layouts(), actions, probes };
 }
+
+// Runs init with a context that exposes no timers: the probe may only be spawned once.
+async function opened(view) {
+  const pending = [];
+  let notifications = 0;
+  const cx = { spawn: work => pending.push(work(cx)), notify: () => notifications++ };
+  view.init({}, cx);
+  await Promise.all(pending);
+  return { spawned: pending.length, notifications };
+}
+
+const reachable = (ports = { DSM: true, SMB: false }) => () => ({
+  code: 0, stdout: JSON.stringify({ ports, checkedAt: "2000-01-01T00:00:00Z" }),
+});
 
 const managed = [
   "capacity", "metro", "mission-control", "resource-economy", "herdr-powertools",
@@ -46,21 +68,23 @@ const entries = view => view.render().children[1].children;
 const ids = view => entries(view).map(entry => entry.attributes.get("id"));
 const click = (node, context) => node.attributes.get("on_click")(null, context);
 
-test("All starts with Capacity and only exposes known installed optional layouts", () => {
+test("All starts with Capacity and only exposes known installed optional layouts", async () => {
   for (const layouts of [undefined, () => [], () => null, () => "android-devices", () => {
     throw Error("unavailable");
   }]) {
     assert.deepEqual(ids(chooser(layouts).view), managed);
   }
   for (const id of optional) {
-    const { view } = chooser(() => [id, "unknown-layout"]);
+    const { view } = chooser(() => [id, "unknown-layout"], { exec: reachable() });
+    await opened(view);
     assert.equal(ids(view)[0], "capacity");
     assert.deepEqual(ids(view).filter(name => !managed.includes(name)), [id]);
   }
 });
 
-test("filters group layouts and preserve native switch and active indicator", () => {
-  const { view, actions } = chooser(() => optional);
+test("filters group layouts and preserve native switch and active indicator", async () => {
+  const { view, actions } = chooser(() => optional, { exec: reachable() });
+  await opened(view);
   const tabs = view.render().children[0].children;
   assert.deepEqual(tabs.map(tab => tab.children[0]),
     ["All", "Engineering", "Knowledge", "Infrastructure", "Labs"]);
@@ -92,4 +116,50 @@ test("installed Android layout keeps its active label and opens the chooser", ()
   assert.deepEqual(button.children, ["Android Devices ▾"]);
   click(button);
   assert.deepEqual(actions, [["mod.open", { name: "wsk-layouts" }]]);
+});
+
+test("NAS entry requires the native layout and one bounded probe when the chooser opens", async () => {
+  const { view, probes } = chooser(() => ["synology-nas"], { exec: reachable() });
+  assert.equal(ids(view).includes("synology-nas"), false, "hidden before the probe answers");
+  assert.deepEqual(await opened(view), { spawned: 1, notifications: 1 });
+  assert.deepEqual(probes, [["python3", ["/fixture/app/mods/wsk-synology-nas/probe.py"],
+    { on: "fixture-wsl", timeout: 4000 }]]);
+  assert.ok(ids(view).includes("synology-nas"));
+  view.render();
+  view.render();
+  assert.equal(probes.length, 1, "rendering does not probe again");
+});
+
+test("NAS entry fails closed on every probe failure", async () => {
+  const failures = [
+    undefined,
+    () => ({ code: 1, stdout: "" }),
+    () => ({ code: 0, stdout: "not json" }),
+    () => ({ code: 0, stdout: "{}" }),
+    () => ({ code: 0, stdout: JSON.stringify({ ports: null }) }),
+    reachable({ DSM: false, SMB: false }),
+    reachable({ DSM: "yes" }),
+    () => { throw Error("fixture: timeout"); },
+  ];
+  for (const exec of failures) {
+    const { view, probes } = chooser(() => ["synology-nas"], { exec });
+    assert.deepEqual(await opened(view), { spawned: 1, notifications: 1 });
+    assert.equal(probes.length, 1);
+    assert.equal(ids(view).includes("synology-nas"), false);
+  }
+});
+
+test("NAS probe never runs for the bar button, a missing layout or native checking", async () => {
+  const cases = [
+    chooser(() => ["synology-nas"], { overlay: null, exec: reachable() }),
+    chooser(() => ["android-devices"], { exec: reachable() }),
+    chooser(undefined, { exec: reachable() }),
+    chooser(() => ["synology-nas"], { checking: true, exec: reachable() }),
+  ];
+  for (const { view, probes } of cases) {
+    assert.deepEqual(await opened(view), { spawned: 0, notifications: 0 });
+    assert.deepEqual(probes, []);
+  }
+  const unprobed = cases.at(-1).view;
+  assert.equal(ids(unprobed).includes("synology-nas"), false, "never probed means hidden");
 });

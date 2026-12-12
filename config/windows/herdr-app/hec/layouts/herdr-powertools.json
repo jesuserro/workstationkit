@@ -347,7 +347,7 @@
             },
             {
               "id": "sheet",
-              "type": "row",
+              "type": "column",
               "background": "background",
               "corners": {
                 "radii": [
@@ -359,6 +359,76 @@
                 "outside": "chrome"
               },
               "children": [
+                {
+                  "id": "panel",
+                  "type": "column",
+                  "hidden": false,
+                  "size": {
+                    "weight": 45
+                  },
+                  "min": 160,
+                  "children": [
+                    {
+                      "id": "panel-body",
+                      "type": "stack",
+                      "active": "changes",
+                      "children": [
+                        {
+                          "id": "files",
+                          "type": "block",
+                          "content": {
+                            "mod": "file-explorer"
+                          }
+                        },
+                        {
+                          "id": "changes",
+                          "type": "block",
+                          "content": {
+                            "mod": "git-panel",
+                            "props": {
+                              "manualPaths": [
+                                "/mnt/c/Users/jesus/Documents/vault",
+                                "/mnt/c/Users/jesus/Documents/vault_trabajo"
+                              ],
+                              "wskFixedDiff": true
+                            }
+                          }
+                        },
+                        {
+                          "id": "search",
+                          "type": "block",
+                          "content": {
+                            "mod": "project-search",
+                            "props": {
+                              "back": {
+                                "stack": "panel-body",
+                                "child": "files"
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "padding": [
+                    1,
+                    0
+                  ]
+                },
+                {
+                  "id": "wsk-fixed-diff",
+                  "type": "block",
+                  "size": {
+                    "weight": 45
+                  },
+                  "min": 160,
+                  "content": {
+                    "mod": "git-diff",
+                    "props": {
+                      "wskFixed": true
+                    }
+                  }
+                },
                 {
                   "id": "main",
                   "type": "block",
@@ -390,63 +460,11 @@
                         "height": 32
                       }
                     }
-                  }
-                },
-                {
-                  "id": "panel",
-                  "type": "column",
-                  "hidden": false,
-                  "size": {
-                    "px": 540
                   },
-                  "min": 280,
-                  "max": 900,
-                  "children": [
-                    {
-                      "id": "panel-body",
-                      "type": "stack",
-                      "active": "changes",
-                      "children": [
-                        {
-                          "id": "files",
-                          "type": "block",
-                          "content": {
-                            "mod": "file-explorer"
-                          }
-                        },
-                        {
-                          "id": "changes",
-                          "type": "block",
-                          "content": {
-                            "mod": "git-panel",
-                            "props": {
-                              "manualPaths": [
-                                "/mnt/c/Users/jesus/Documents/vault",
-                                "/mnt/c/Users/jesus/Documents/vault_trabajo"
-                              ]
-                            }
-                          }
-                        },
-                        {
-                          "id": "search",
-                          "type": "block",
-                          "content": {
-                            "mod": "project-search",
-                            "props": {
-                              "back": {
-                                "stack": "panel-body",
-                                "child": "files"
-                              }
-                            }
-                          }
-                        }
-                      ]
-                    }
-                  ],
-                  "padding": [
-                    1,
-                    0
-                  ]
+                  "size": {
+                    "weight": 10
+                  },
+                  "min": 90
                 }
               ],
               "divider": {

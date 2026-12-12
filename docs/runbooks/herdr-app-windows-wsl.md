@@ -45,7 +45,13 @@ keybindings. Settings, unrelated layouts, and optional locally installed
 Omarchy panels stay in place. Metro uses the native Files and Changes panels,
 initially hidden, with the approved Overview and navigation. The optional
 Omarchy diff wrapping and embedded graph are unavailable through the portable
-native fallback. Power Tools omits the optional Spotify slot. Clean installs
+native fallback. Power Tools omits the optional Spotify slot. Its work sheet
+stacks Git Panel, a fixed Git Diff block, and the active tab's terminal at
+45/45/10 weight. Only Power Tools sets the fixed-diff props. In that layout,
+Git Panel sends diff requests to the fixed block instead of splitting a pane.
+The block follows the focused tab, accepts only that tab's requests, and
+clears its view when the tab changes. Other layouts keep upstream behavior.
+Clean installs
 omit the separately managed Usage Bar and use pinned upstream OpenCode
 collectors. Reconciliation retains an existing Usage Bar and an existing
 OpenCode fallback. Agent Usage keeps its own provider-specific availability
@@ -81,6 +87,12 @@ The chooser always lists the nine layouts managed by HEC. The native
 When those IDs are present, the chooser adds Android Devices and Synology NAS to
 **Infrastructure** and Supervision, Git History, and Timeline to **Labs**.
 If the API is unavailable, the chooser shows only the managed layouts.
+Synology NAS also needs a reachable TCP port. When the chooser opens with the
+NAS layout installed, it runs the pilot's `probe.py` once on the WSL Core with
+a 4-second limit. The entry appears only if DSM or SMB accepted a TCP
+connection. A failure, timeout, missing private configuration, or unreachable
+result hides it until the chooser opens again. The layout-name button and
+redraws do not probe, and no timer repeats the check.
 When merging the Android candidate, remove its literal Infrastructure row
 patch and keep its existing Android layout installation and rollback.
 
