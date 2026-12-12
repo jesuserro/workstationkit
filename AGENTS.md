@@ -56,7 +56,8 @@ outside Git; use synthetic fixtures. Do not activate, publish, push, merge or
 change another repository without maintainer authority. Frozen PKC is compatibility
 only; portable agent operations belong to DevXKit.
 
-Run the pinned dev shell gates in CONTRIBUTING.md. GitNexus registration is local:
+Follow the GitHub-first validation policy in CONTRIBUTING.md. Run focused local
+checks before an ordinary PR. GitNexus registration is local:
 verify repository path, alias and indexed commit before impact queries. Required
 per-symbol upstream impact and pre-commit changed-scope checks still apply. Stale
 or incomplete results are unverified; inspect callers and run focused tests.

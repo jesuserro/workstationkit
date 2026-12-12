@@ -1,5 +1,10 @@
 # Validation matrix
 
+Use the focused checks for the changed surfaces before an ordinary PR. The
+broader column lists available suites. The
+[contributor policy](../CONTRIBUTING.md) and applicable acceptance procedures
+define when additional evidence is required.
+
 | Changed area | Focused evidence | Broader gate |
 |---|---|---|
 | `flake.nix`, `flake.lock`, `nix/**` | `nix flake check --no-build` | `make workstation-check` |

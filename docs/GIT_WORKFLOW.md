@@ -17,13 +17,15 @@ operation.
 FirstMate assigns one authoritative worker in a Treehouse worktree. The worker
 implements, runs targeted repository checks, commits the feature branch, pushes
 that branch, and opens a review PR when the task's delivery mode allows it.
-Default mechanical gates are deterministic repo-native checks and GitHub CI.
+Use [focused local checks and required GitHub Actions checks](../CONTRIBUTING.md)
+for ordinary PRs.
 
 ```bash
 git checkout -b feature/<name>
-# implement, validate, and commit
-make test-pkc
+# implement and run focused checks for the changed surfaces
 make agent-validate-changed
+git diff --check
+# commit before publishing
 git push -u origin HEAD
 # write the PR body to a file first (quoted heredoc or non-shell writer), then:
 gh-axi pr create --title "…" --body-file pr-body.md

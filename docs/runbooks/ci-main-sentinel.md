@@ -41,6 +41,14 @@ the run SHA. To disable reuse persistently, revert the sentinel routing
 change through a reviewed PR. Keep both required check names and exact-main
 security and governance during rollback.
 
+## Public WorkstationKit validation
+
+Ordinary PRs use [focused local validation](../../CONTRIBUTING.md) and required
+GitHub Actions checks. The full Local CI contract in `.project.toml` is available
+by explicit opt-in for broader or exact-revision evidence. This is a workflow
+policy change. The tracked production paths declare the commands and observe
+evidence in Capacity, with no automatic invocation of the full runner.
+
 ## Machine capacity preflight
 
 Coordinate one heavy Local CI run per machine across repositories and worktrees.
@@ -76,7 +84,8 @@ as configured.
 
 ## Local full gate
 
-Run from a clean, committed candidate checkout in a visible Capacity terminal.
+If you opt into full Local CI, run it from a clean, committed candidate
+checkout in a visible Capacity terminal.
 Use the default evidence location so the Local CI panel can observe the worktree.
 
 ```bash
@@ -101,6 +110,8 @@ also review and validate the cumulative base-to-candidate diff.
 
 A local full receipt applies to the recorded clean SHA. The hosted PR checks
 and branch protection remain the integration authority.
-For Director handoff, record the ordinary PR number, exact head and base, and
-local full receipt. The Director can resume exact-identity verification using
-the [DevXKit delivery procedure](https://github.com/jesuserro/devxkit/blob/v1.20.0/docs/runbooks/delivery-resume.md).
+For Director handoff, record the exact worktree, branch or detached HEAD,
+assigned base, candidate SHA and focused check results. When a PR exists, add
+its number and exact head and base. Include a full receipt if the full run
+was requested. Use the exact-identity verification steps in the
+[DevXKit delivery procedure](https://github.com/jesuserro/devxkit/blob/v1.20.0/docs/runbooks/delivery-resume.md).
