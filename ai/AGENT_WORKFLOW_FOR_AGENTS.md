@@ -5,7 +5,8 @@
 3. Run impact analysis before changing a symbol; warn on HIGH or CRITICAL risk.
 4. Make the smallest coherent change under the repository's ownership model.
 5. Prefer pytest for deterministic contracts and Bats for real shell/WSL behavior.
-6. Run focused checks, `make agent-validate-changed`, and `git diff --check`.
+6. Follow [GitHub-first validation](../CONTRIBUTING.md). Run focused checks,
+   `make agent-validate-changed`, and `git diff --check`.
 7. Run GitNexus changed-scope detection before committing.
 8. Deliver through the repository's governed PR pipeline.
 

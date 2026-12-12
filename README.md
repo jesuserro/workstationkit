@@ -20,7 +20,8 @@ optional. Read [ownership](docs/TOOL_OWNERSHIP.md) and the
 
 Clone to `~/workstationkit`, then read [installation](docs/INSTALL.md) and
 [profiles](docs/PROFILES.md) before running host changes. Nix must already be
-installed. To validate without credentials or activation:
+installed. For ordinary PRs, follow the [contributor policy](CONTRIBUTING.md).
+For broader local validation without credentials or activation, you can run:
 
 ```bash
 nix develop --command make test-ci ai-mcp-governance

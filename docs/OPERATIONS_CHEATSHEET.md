@@ -52,14 +52,9 @@ canonical GitNexus CLI for read-only graph work if MCP is unavailable. See [shar
 
 ## Validate
 
-```bash
-nix develop
-nix flake check --no-build
-make test-pkc
-make test-bats-ci
-make agent-validate-changed
-make workstation-check
-```
+Follow the [contributor policy](../CONTRIBUTING.md) and select the
+[focused checks](VALIDATION_MATRIX.md) for your changes. For an explicit full
+run, use the [Local CI procedure](runbooks/ci-main-sentinel.md#local-full-gate).
 
 ## Build for human activation
 

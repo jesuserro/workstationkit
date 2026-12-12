@@ -43,10 +43,12 @@ review-only. Astral patch auto-merge follows [its exact-SHA policy](ASTRAL_AUTOM
 
 While App provisioning is on hold, an owner can prepare a narrowly scoped
 pin update from current `main` using the existing updater commands, verify the
-artifact or selected lock revisions, and run exact-revision Local CI. Open a
-normal human-authored PR and wait for both required checks on its current head
-before merging. PR #24 used this route for uv and deferred ty 1.x. PR #25 used
-it for the three selected flake inputs. These merges cover the reviewed updates.
+artifact or selected lock revisions, and run
+[focused checks](../CONTRIBUTING.md) for the pin change. Record the candidate SHA,
+open a normal human-authored PR and wait for both required checks on its current
+head before merging. Exact-revision Local CI is available by explicit opt-in.
+PR #24 used the human-authored PR route for uv and deferred ty 1.x. PR #25
+used it for the three selected flake inputs.
 Automated proposal checks and Astral auto-merge still need verification after
 the maintenance App is provisioned.
 

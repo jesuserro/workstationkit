@@ -94,7 +94,10 @@ even if its writer has exited.
 4. Run the focused check that owns the changed surface.
 5. Run `make agent-validate-changed` and `git diff --check`.
 6. For workstation ownership changes, also run `make test-pkc` and `make workstation-check`.
-7. Return changes for Director audit or deliver through the requested governed PR pipeline; retain test and CI gates before merge.
+7. Record the exact worktree, branch or detached HEAD, assigned base, candidate
+   SHA and validation results. Return changes for Director audit or deliver
+   through the authorized PR pipeline. Follow the [GitHub-first policy](../CONTRIBUTING.md)
+   for required hosted checks and applicable security and native acceptance.
 
 Never activate Home Manager during validation. Mutable auth, caches, agent sessions, FirstMate state, and Treehouse leases stay local.
 
