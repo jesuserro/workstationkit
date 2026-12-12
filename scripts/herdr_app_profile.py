@@ -201,6 +201,19 @@ def upgrade_cockpit(app, backup, machine, dry_run):
     apply({"app": app}, backup, {("app", name): data for name, data in payload.items()}, dry_run)
 
 
+def synology_assets(app_root, machine):
+    # Private configuration opts in and is outside the managed payload.
+    mod = "mods/wsk-synology-nas"
+    if not checked_path(app_root, f"{mod}/local.json").is_file():
+        return {}
+    source = HEC / "synology-nas"
+    payload = {f"{mod}/{name}": (source / name).read_bytes()
+               for name in ("main.js", "mod.json", "probe.py", "List-Nas.ps1")}
+    payload[f"{mod}/main.js"] = bind(payload[f"{mod}/main.js"], app_root, machine)
+    payload["layouts/synology-nas.json"] = (source / "layout.json").read_bytes()
+    return payload
+
+
 def render(stage, app_root, machine, local, usage_bar, *, reconcile=False):
     pins = json.loads((ASSETS / "sources.json").read_text())
     payload = {}
@@ -250,6 +263,7 @@ def render(stage, app_root, machine, local, usage_bar, *, reconcile=False):
         data = bind(file.read_bytes(), app_root, machine)
         data = data.replace(b"@WSL_REPO@", json.dumps(str(ASSETS.parents[2])).encode())
         payload[file.relative_to(HEC).as_posix()] = data
+    payload.update(synology_assets(app_root, machine))
     folder = ASSETS / "agent-processes"
     original = checked_path(app_root, "mods/agents/main.js").read_bytes()
     payload.update({
