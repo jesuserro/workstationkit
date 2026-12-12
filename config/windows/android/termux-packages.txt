@@ -1,0 +1,10 @@
+curl
+fd
+git
+jq
+ncdu
+python
+ripgrep
+rsync
+termux-api
+tree

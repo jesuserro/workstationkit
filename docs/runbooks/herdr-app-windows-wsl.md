@@ -234,6 +234,12 @@ native UI after checking its terminals, since closing ends them. A `reuse`
 result has no rollback action. The inventory records identities for this
 comparison and recreation. Core owns the terminal sessions.
 
+### Optional Android Devices view
+
+The [Android runbook](android-native.md) covers the optional Windows tools
+and the dedicated Android Devices view. Its terminal area shows the active
+Herdr host tab.
+
 ### Native Files in Capacity
 
 Select **Windows** and its PowerShell tab in Capacity. The existing native
