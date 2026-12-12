@@ -399,6 +399,23 @@ def test_hec_layout_inventory_and_native_fallbacks():
         assert "wsk-layouts" in profile.layout_mods(layouts[name])
     assert '"omarchy' not in json.dumps(layouts["metro"])
     assert "spotify" not in json.dumps(layouts["herdr-powertools"])
+    sheet = next(node for node in profile.iter_nodes(layouts["herdr-powertools"]) if node.get("id") == "sheet")
+    assert sheet["type"] == "column"
+    assert [(node["id"], node["size"]) for node in sheet["children"]] == [
+        ("panel", {"weight": 45}), ("wsk-fixed-diff", {"weight": 45}), ("main", {"weight": 10}),
+    ]
+    assert sheet["children"][1]["content"] == {"mod": "git-diff", "props": {"wskFixed": True}}
+    changes = next(node for node in profile.iter_nodes(sheet) if node.get("id") == "changes")
+    assert changes["content"]["props"]["wskFixedDiff"] is True
+    for name, layout in layouts.items():
+        if name != "herdr-powertools":
+            assert "wskFixed" not in json.dumps(layout)
+    power = (profile.ASSETS / "patches/power-hec.patch").read_text()
+    assert 'props()?.wskFixedDiff === true && shared("layout") === "herdr-powertools"' in power
+    assert "+    this.wskFixed = p.wskFixed === true;" in power
+    assert "if (!this.wskFixed || this.req) this.lists(cx);" in power
+    bound = profile.bind(selector.encode(), "/fixture/app", "fixture-wsl")
+    assert b"@WSL_" not in bound and b'"fixture-wsl"' in bound
     metro_nodes = list(profile.iter_nodes(layouts["metro"]))
     for mod in ("changes", "files"):
         panel = next(node for node in metro_nodes if node.get("content", {}).get("mod") == mod)

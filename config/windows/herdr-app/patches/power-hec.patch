@@ -419,7 +419,19 @@
      cx.spawn(async (cx) => {
        const began = Date.now(), states = {};
        try {
-@@ -1437,11 +1455,11 @@
+@@ -891,6 +909,11 @@
+     const f = focused(), tab = targetTab ?? f?.tab;
+     if (targetTab && targetTab !== f?.tab) return;
+     if (!tab || !this.root) return;
++    // Local Power Tools pilot: a dedicated layout block consumes the diff request.
++    if (mod === DIFF && props()?.wskFixedDiff === true && shared("layout") === "herdr-powertools") {
++      setShared("wsk-powertools.diff.open", { tab, on: this.on ?? null, at: Date.now(), ...ask });
++      return;
++    }
+     const here = panes().filter((p) => p.tab === tab), there = here.find((p) => p.mod === mod);
+     const beside = here.find((p) => p.pane === f.pane) ?? here[0];
+     if (!there && !beside) return;
+@@ -1437,11 +1460,11 @@
      for (const [name, value] of Object.entries(this.pending)) localStorage.setItem(name, value);
      this.pending = {};
      const shown = this.shows();
@@ -433,7 +445,7 @@
      }
      // A menu or a dialog left something to do. Taken in a task: only one copy gets it.
      if (ops.waiting()) this.after(cx, async (cx) => {
-@@ -1467,8 +1485,14 @@
+@@ -1467,8 +1490,14 @@
          .on_window_mouse_move((m, cx) => this.drag(m, zoom, tall, cx))
          .on_window_mouse_up("left", (_m, cx) => this.drop(cx)))
        .child(this.head(t));
@@ -450,3 +462,81 @@
        .child(this.view === "refs" ? this.refs(t) : this.graph(t))
        .child(div().flex_none().relative().h(lower).border_t(1).border_color(this.dragging ? t.accent : t.border)
          .child(this.detail(t))
+--- a/packages/git-diff/mods/git-diff/main.js
++++ b/packages/git-diff/mods/git-diff/main.js
+@@ -103,7 +103,8 @@
+       this.picker.init(p, cx);
+       return;
+     }
+-    this.tab = p.tab ?? null;
++    this.wskFixed = p.wskFixed === true;
++    this.tab = this.wskFixed ? (focused()?.tab ?? null) : (p.tab ?? null);
+     this.pending = {};
+     this.handle = cx.focus_handle();
+     this.scroll = VirtualListScrollHandle.new();
+@@ -115,7 +116,7 @@
+     // What it showed before the app was closed.
+     try {
+       const last = JSON.parse(localStorage.getItem("last") ?? "null");
+-      if (last?.root && last?.source) this.take(last, cx);
++      if (!this.wskFixed && last?.root && last?.source) this.take(last, cx);
+     } catch { /* nothing to restore */ }
+     cx.timer.every(TICK, (cx) => this.tick(cx));
+     cx.spawn(async (cx) => {
+@@ -206,7 +207,7 @@
+       // Whatever happened above, the next one can start: a request for another commit ends
+       // this one early, and must not leave the pane waiting for ever.
+       this.listing = false;
+-      if (this.relist) { this.relist = false; this.lists(cx); }
++      if (this.relist) { this.relist = false; if (!this.wskFixed || this.req) this.lists(cx); }
+       cx.notify();
+     });
+   }
+@@ -639,7 +640,7 @@
+   // Names the pane TITLE, once, when it has no name: a name someone gave it stays. From render(),
+   // so a step later (a command is not run inside the draw).
+   title(cx) {
+-    if (this.titled || !this.tab || checking()) return;
++    if (this.wskFixed || this.titled || !this.tab || checking()) return;
+     const me = panes().find((p) => p.mod === MOD && p.tab === this.tab);
+     if (!me) return;
+     this.titled = true;
+@@ -648,13 +649,14 @@
+
+   // What the Git panel left in shared state, for this tab's pane.
+   requests(cx) {
+-    const o = shared(OPEN);
++    const channel = this.wskFixed ? "wsk-powertools.diff.open" : OPEN;
++    const o = shared(channel);
+     if (!o || o.tab !== this.tab || o.at === this.seen || typeof o.root !== "string" || !o.source) return;
+     this.seen = o.at;
+     cx.spawn(async (cx) => {
+       await cx.sleep(0);
+-      if (shared(OPEN)?.at === o.at) setShared(OPEN, null);
+-      if (Date.now() - o.at < FRESH) this.take(o, cx);
++      if (shared(channel)?.at === o.at) setShared(channel, null);
++      if (o.tab === this.tab && Date.now() - o.at < FRESH) this.take(o, cx);
+       cx.notify();
+     });
+   }
+@@ -662,6 +664,7 @@
+   // The pane became the focused one: Herdr gives a mod pane no keyboard by that, so it is
+   // taken here, a moment later.
+   arrived(cx) {
++    if (this.wskFixed) return;
+     const me = panes().find((p) => p.mod === MOD && p.tab === this.tab);
+     const now = Boolean(me?.focused);
+     if (now && !this.wasFocused) cx.timer.after(60, () => this.handle.focus());
+@@ -919,6 +922,12 @@
+   render(cx) {
+     if (this.picker) return this.picker.render(cx);
+     if (this.notes) return this.notes.render(cx);
++    if (this.wskFixed && this.tab !== (focused()?.tab ?? null)) {
++      this.tab = focused()?.tab ?? null;
++      this.req = null; this.groups = []; this.cur = null; this.doc = null; this.range = null;
++      this.reviewKey = null; this.loaded = false; this.error = null; this.actionError = null;
++      this.relist = false; this.whole = false;
++    }
+     this.reviewState = this.reviewKey ? shared(this.reviewKey) : null;
+     fit();
+     this.title(cx);

@@ -27,6 +27,17 @@ const groups = [
   ]],
 ];
 const layouts = groups.flatMap(([, items]) => items);
+// The NAS entry also needs one bounded TCP probe from the WSL Core when the
+// chooser opens. Any failure, timeout or unreachable result hides the entry.
+const NAS = "synology-nas";
+const nasProbe = @WSL_APP_ROOT@ + "/mods/wsk-synology-nas/probe.py";
+const nasProbeOptions = { on: @WSL_MACHINE@, timeout: 4000 };
+
+function nasReachable(result) {
+  if (result?.code !== 0) return false;
+  const ports = JSON.parse(result.stdout)?.ports;
+  return Boolean(ports) && typeof ports === "object" && Object.values(ports).some(open => open === true);
+}
 
 function installedLayouts() {
   try {
@@ -39,6 +50,22 @@ function installedLayouts() {
 
 export default class Layouts extends View {
   group = "All";
+  nas = "unchecked";
+
+  init(_, cx) {
+    if (!props()?.overlay || herdr.checking?.() || !installedLayouts().includes(NAS)) return;
+    this.nas = "checking";
+    cx.spawn(async cx => {
+      let reachable = false;
+      try {
+        reachable = nasReachable(await herdr.exec("python3", [nasProbe], nasProbeOptions));
+      } catch {
+        reachable = false;
+      }
+      this.nas = reachable ? "reachable" : "unreachable";
+      cx.notify();
+    });
+  }
 
   render() {
     const t = theme();
@@ -67,6 +94,7 @@ export default class Layouts extends View {
     const list = v_flex().flex_1().min_h(0).gap(3).overflow_y_scrollbar();
     for (const [id, label, optional] of items) {
       if (optional && !installed.includes(id)) continue;
+      if (id === NAS && this.nas !== "reachable") continue;
       list.child(div().id(id).px(8).py(7).rounded(4).cursor_pointer()
         .bg(id === active ? t.selection : t.background).text_color(t.foreground)
         .on_click(() => {
