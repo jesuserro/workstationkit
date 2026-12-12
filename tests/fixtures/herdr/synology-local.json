@@ -1,0 +1,9 @@
+{
+  "host": "192.168.0.10",
+  "label": "Example NAS",
+  "snapshot": {
+    "date": "2000-01-01",
+    "storage": "Example recorded inventory"
+  },
+  "shares": [{"name": "example"}]
+}
