@@ -432,3 +432,50 @@ def test_git_economy_accepts_baseline_and_candidate_but_refuses_drift(tmp_path, 
     with pytest.raises(ValueError, match="Unadopted Git mod drift"):
         profile.verify_git_economy_baseline(tmp_path, {name: desired})
     assert path.read_bytes() == b"local edit"
+
+
+def test_synology_opt_in_and_rollback_preserve_private_config(tmp_path):
+    app = tmp_path / "app"
+    app.mkdir()
+    assert profile.synology_assets(app, "fixture-wsl") == {}
+
+    private = app / "mods/wsk-synology-nas/local.json"
+    private.parent.mkdir(parents=True)
+    fixture = SCRIPT.parents[1] / "tests/fixtures/herdr/synology-local.json"
+    private.write_bytes(fixture.read_bytes())
+    original = app / "layouts/synology-nas.json"
+    original.parent.mkdir()
+    original.write_bytes(b"{}")
+    assets = profile.synology_assets(app, "fixture-wsl")
+    assert set(assets) == {
+        "layouts/synology-nas.json", "mods/wsk-synology-nas/main.js",
+        "mods/wsk-synology-nas/mod.json", "mods/wsk-synology-nas/probe.py",
+        "mods/wsk-synology-nas/List-Nas.ps1",
+    }
+    assert b'"fixture-wsl"' in assets["mods/wsk-synology-nas/main.js"]
+    assert b'"terminal"' not in assets["layouts/synology-nas.json"]
+    backup = tmp_path / "backup"
+    profile.apply({"app": app}, backup, {("app", name): data for name, data in assets.items()}, False)
+    profile.rollback({"app": app}, backup)
+    assert private.read_bytes() == fixture.read_bytes()
+    assert original.read_bytes() == b"{}"
+
+
+def test_synology_probe_uses_bounded_tcp_without_ssh(monkeypatch):
+    spec = importlib.util.spec_from_file_location("nas_probe", profile.HEC / "synology-nas/probe.py")
+    probe = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(probe)
+    calls = []
+
+    def unavailable(endpoint, timeout):
+        calls.append((endpoint, timeout))
+        raise OSError("fixture: unavailable")
+
+    monkeypatch.setattr(probe.socket, "create_connection", unavailable)
+    with pytest.raises(ValueError):
+        probe.probe("192.0.2.1")
+    assert calls == []
+    result = probe.probe("192.168.0.10")
+    assert result["ports"] == {"DSM": False, "SMB": False}
+    assert result["checkedAt"]
+    assert calls == [(("192.168.0.10", 5000), 0.8), (("192.168.0.10", 445), 0.8)]

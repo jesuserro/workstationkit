@@ -78,11 +78,35 @@ the active layout. Existing layout shortcuts still work.
 
 The chooser always lists the nine layouts managed by HEC. The native
 `herdr.layouts()` API lists layout IDs in the App's `layouts/` directory.
-When those IDs are present, the chooser adds Android Devices to
+When those IDs are present, the chooser adds Android Devices and Synology NAS to
 **Infrastructure** and Supervision, Git History, and Timeline to **Labs**.
 If the API is unavailable, the chooser shows only the managed layouts.
 When merging the Android candidate, remove its literal Infrastructure row
 patch and keep its existing Android layout installation and rollback.
+
+### Optional Synology NAS pilot
+
+Opt in by placing a private `local.json` in the App home's
+`mods/wsk-synology-nas/` directory before running the HEC profile dry-run and
+apply. Use the [synthetic example](../../tests/fixtures/herdr/synology-local.json)
+as a schema example. Set `host` to a private IPv4 address and list only the
+Windows share names you intend to browse. An optional `size` on each share and
+the `snapshot` fields are recorded observations. Keep the file outside Git and
+leave out credentials. The profile manages the NAS layout and mod files through
+its regular backup and rollback. It leaves `local.json` in place.
+
+Open **Infrastructure → Synology NAS**. **Check TCP** tests DSM port 5000 and
+SMB port 445 from the WSL Core on demand. A reachable port only establishes that
+TCP responded. The dated snapshot supplies the status sidebar and the recovery
+hold when the recorded filesystem check says `FAIL`. Select a share to request
+one Windows SMB directory listing. The request uses the existing Windows
+session, rejects reparse-point traversal, and shows metadata for up to 500
+entries. If access is unavailable, the recorded inventory remains visible.
+
+For shell access, create or reuse a native WSL tab named **NAS** in the App
+space you use for the pilot, then select it from the layout's native tab bar.
+The layout does not embed a terminal. It opens no SSH session and performs no
+storage writes or recovery operations.
 
 Update a dependency by selecting a concrete upstream revision and verifying the
 license, notices and installed entry points. Update `sources.json` and rebase

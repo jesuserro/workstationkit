@@ -10,14 +10,15 @@ const groups = [
     ["metro", "Metro"],
     ["mission-control", "Mission Control"],
     ["resource-economy", "Agent Usage"],
+    ["herdr-powertools", "Power Tools"],
   ]],
   ["Knowledge", [["knowledge", "Knowledge"]]],
   ["Infrastructure", [
     ["operations-lab", "Health"],
     ["android-devices", "Android Devices", true],
+    ["synology-nas", "Synology NAS", true],
   ]],
   ["Labs", [
-    ["herdr-powertools", "Power Tools"],
     ["herdr-t3", "T3"],
     ["board", "Board"],
     ["supervision", "Supervision", true],

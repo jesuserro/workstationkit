@@ -38,10 +38,10 @@ function chooser(layouts, { active = "capacity", overlay = "dialog" } = {}) {
 }
 
 const managed = [
-  "capacity", "metro", "mission-control", "resource-economy", "knowledge",
-  "operations-lab", "herdr-powertools", "herdr-t3", "board",
+  "capacity", "metro", "mission-control", "resource-economy", "herdr-powertools",
+  "knowledge", "operations-lab", "herdr-t3", "board",
 ];
-const optional = ["android-devices", "supervision", "git-history-lab", "timeline-lab"];
+const optional = ["android-devices", "synology-nas", "supervision", "git-history-lab", "timeline-lab"];
 const entries = view => view.render().children[1].children;
 const ids = view => entries(view).map(entry => entry.attributes.get("id"));
 const click = (node, context) => node.attributes.get("on_click")(null, context);
@@ -70,8 +70,8 @@ test("filters group layouts and preserve native switch and active indicator", ()
   assert.deepEqual(actions.splice(0), [["close", "dialog"]]);
 
   const groups = [
-    managed.slice(0, 4), ["knowledge"], ["operations-lab", "android-devices"],
-    [...managed.slice(6), ...optional.slice(1)],
+    managed.slice(0, 5), ["knowledge"], ["operations-lab", "android-devices", "synology-nas"],
+    [...managed.slice(7), ...optional.slice(2)],
   ];
   let notifications = 0;
   for (const [index, group] of groups.entries()) {
