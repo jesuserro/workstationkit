@@ -161,6 +161,33 @@ the same arguments and the App closed. Roll back with the same App root and
 private backup. A layout or mod drift error requires review of those files
 before upgrade.
 
+### Upgrade an existing pilot install
+
+The installer refuses any Android file that differs from the candidate,
+including an earlier pilot's files, with `Unadopted Android mod drift` or
+`Unadopted Android Devices layout drift`. It does not tell a known pilot from
+local edits, so upgrade in one of these reviewed ways with the App closed.
+Neither path deletes unknown local state. Herdr's generated `gpui-kit.d.ts`
+and `jsconfig.json` in the mod folder stay in place.
+
+1. **Pilot backup available.** Run `rollback` with the same App root and the
+   private backup from the pilot's `android-apply`. Rollback restores only
+   files whose content still matches what the pilot wrote. Any changed file
+   stops it before writing. Then run `android-dry-run` and `android-apply`
+   for the candidate with a new private backup.
+2. **Pilot backup unavailable.** From a checkout of the exact pilot commit,
+   run its `android-dry-run` with the same App root and labels file. No
+   listed change proves that the installed files are that pilot's output.
+   After operator review, move the four managed files
+   (`layouts/android-devices.json` and `Android.ps1`, `main.js` and `mod.json`
+   in `mods/wsk-android-devices/`) to a private folder outside the App home,
+   then apply the candidate. If the pilot dry-run lists any change, the files
+   carry local edits. Stop and review them with the operator.
+
+Upgrades no longer touch the HEC selector. If an earlier install used the
+removed selector flag, roll it back with that install's backup or let HEC
+reconciliation report the selector drift.
+
 Device health cards remain expanded. The view refreshes on entry and has a
 manual **Refresh** action. Select a connected device to browse its shared
 storage. Directory actions list at most 250 entries at one level, skip
@@ -282,6 +309,7 @@ maintenance runner has no Termux stage.
 | Tablet Termux lab | Director verified interactive Bash in Termux home as the app UID, package smoke checks, battery API and a synthetic transfer hash. The synthetic files were removed. The second handset stayed outside this lab. |
 | Blank Android view after reboot | Root cause reproduced synthetically: a server started from a redirected client held the exec output pipe. Fixed by a ShellExecute server start. Live re-acceptance after a reboot is pending. |
 | Tablet read-only check, 2026-12-12 | Installed helper Devices and Health over Wi-Fi returned complete fields for the tablet (Android 17, API 37). Only the tablet was attached; the second handset and USB+Wi-Fi merge are UNKNOWN. No device writes. |
+| Installer and isolated App check, 2026-12-12 | On a disposable App home: candidate dry-run, apply, idempotent rerun and rollback restored the prior files. `herdr-app check` passed on the bound mod. A pilot install reproduced the drift refusal, and both upgrade paths above completed. The live App was not changed. |
 | Termux manifest and maintenance script | Synthetic tests only. Device inventory, approved install and offline SKIP are pending operator runs. |
 | Tablet visual and connectivity checks | Interactive scrcpy launched. Keyboard and video acceptance, toast visibility, Boot after reboot and wireless pairing remain pending. The temporary SSH trial had no successful handshake and was cleaned up. |
 
