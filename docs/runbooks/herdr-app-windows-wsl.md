@@ -93,8 +93,7 @@ a 4-second limit. The entry appears only if DSM or SMB accepted a TCP
 connection. A failure, timeout, missing private configuration, or unreachable
 result hides it until the chooser opens again. The layout-name button and
 redraws do not probe, and no timer repeats the check.
-When merging the Android candidate, remove its literal Infrastructure row
-patch and keep its existing Android layout installation and rollback.
+The Android layout installer does not patch the chooser.
 
 ### Optional Synology NAS pilot
 

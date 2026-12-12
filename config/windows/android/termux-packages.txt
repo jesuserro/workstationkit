@@ -1,10 +1,14 @@
 curl
+dnsutils
 fd
 git
+htop
+iperf3
 jq
 ncdu
 python
 ripgrep
 rsync
 termux-api
+tmux
 tree

@@ -133,8 +133,16 @@ function Resolve-AndroidTool($Name, $Override, $Fallback) {
     if (-not $script:missing) { return "C:\synthetic\$Name" }
 }
 function Get-Process { return }
+$script:serverStarts = 0
+function Start-AndroidServer($Path) { $script:serverStarts++; return $script:serverStart }
+$script:serverStart = @{ State = 'OK' }
+$script:identity = @{}
 function Invoke-AndroidTool($Path, $Arguments) {
     if ($Arguments[0] -eq 'devices') { return @{ State='OK'; Output=$script:listing } }
+    if ($Arguments[-1] -eq 'getprop ro.serialno') {
+        if ($script:identity.ContainsKey($Arguments[1])) { return @{ State='OK'; Output="$($script:identity[$Arguments[1]])`r`n" } }
+        return @{ State='UNKNOWN'; Reason='Timeout' }
+    }
     if ($Arguments[0] -eq '--version') {
         return @{ State='OK'; Output="Android Debug Bridge version 1.0.41`nVersion 37.0.4-fixture`nscrcpy 5.0.1" }
     }
@@ -144,6 +152,9 @@ function Invoke-AndroidTool($Path, $Arguments) {
 $script:missing = $true
 Assert-Equal (Invoke-Android 'Devices').State 'UNAVAILABLE'
 $script:missing = $false
+$script:serverStart = @{ State = 'UNKNOWN'; Reason = 'ADB server start timed out' }
+Assert-Equal (Invoke-Android 'Devices').Reason 'ADB server start timed out'
+$script:serverStart = @{ State = 'OK' }
 $script:listing = "List of devices attached`nSYNTH-A device usb:fixture transport_id:11`nadb-SYNTH-B._adb-tls-connect._tcp offline transport_id:12"
 $snapshot = Invoke-Android 'Devices'
 Assert-Equal $snapshot.Devices.Count 2
@@ -183,4 +194,55 @@ Assert-Equal (Invoke-Android 'Health' $target).Reason 'Refresh and reselect targ
 Assert-Equal (Invoke-Android 'Directory' $target $null '/sdcard').State 'DISCONNECTED'
 $script:listing = 'malformed'
 Assert-Equal (Invoke-Android 'Health' $target).State 'UNKNOWN'
+Assert-Equal ($script:serverStarts -gt 0) $true
+
+# USB and wireless transports merge only on a matching hardware serial.
+$script:listing = @"
+List of devices attached
+adb-SYNTH-W._adb-tls-connect._tcp device product:p model:SM_X910 device:d transport_id:12
+SYNTHUSB01 device usb:fixture product:p model:SM_X910 device:d transport_id:11
+SYNTHOTHER device usb:fixture product:p model:SM_X910 device:d transport_id:13
+SYNTHPHONE device usb:fixture product:p model:SM_S911B device:d transport_id:14
+"@
+$script:identity = @{ '11' = 'SYNTHUSB01'; '12' = 'SYNTHUSB01'; '13' = 'SYNTHOTHER' }
+$merged = Invoke-Android 'Devices'
+Assert-Equal $merged.Devices.Count 3
+Assert-Equal $merged.Devices[0].Connection 'USB + Wi-Fi'
+Assert-Equal ($merged.Devices[0].Target -split ':')[0] '11'
+Assert-Equal ($merged.Devices[0].Fallback -split ':')[0] '12'
+Assert-Equal $merged.Devices[1].ContainsKey('Fallback') $false
+Assert-Equal $merged.Reason '3 of 3 devices connected'
+$json = $merged | ConvertTo-Json -Depth 6
+Assert-Equal ($json -match 'SYNTH|Identity') $false
+# An unreadable identity keeps both same-model transports separate.
+$script:identity = @{ '11' = 'SYNTHUSB01' }
+$separate = Invoke-Android 'Devices'
+Assert-Equal $separate.Devices.Count 4
+Assert-Equal (@($separate.Devices | Where-Object { $_.Fallback }).Count) 0
+# Generic placeholder serials, empty output and non-connected rows never merge.
+foreach ($generic in @('unknown', 'NULL', '0000000000', '0123456789ABCDEF', 'AAAAAAAA', '')) {
+    $script:identity = @{ '11' = $generic; '12' = $generic }
+    Assert-Equal (Invoke-Android 'Devices').Devices.Count 4
+}
+$script:listing = @"
+List of devices attached
+SYNTHUSB01 unauthorized usb:fixture model:SM_X910 transport_id:11
+adb-SYNTH-W._adb-tls-connect._tcp offline model:SM_X910 transport_id:12
+SYNTHTCP device model:SM_X910 transport_id:15
+"@
+$script:identity = @{ '11' = 'SYNTHUSB01'; '12' = 'SYNTHUSB01'; '15' = 'SYNTHUSB01' }
+$states = Invoke-Android 'Devices'
+Assert-Equal $states.Devices.Count 3
+Assert-Equal (@($states.Devices | Where-Object { $_.Fallback }).Count) 0
+# Unknown transport metadata is never presented as USB after a merge.
+$script:listing = @"
+List of devices attached
+SYNTHUSB01 device model:SM_X910 transport_id:11
+adb-SYNTH-W._adb-tls-connect._tcp device model:SM_X910 transport_id:12
+"@
+$script:identity = @{ '11' = 'SYNTHUSB01'; '12' = 'SYNTHUSB01' }
+$unknown = Invoke-Android 'Devices'
+Assert-Equal $unknown.Devices.Count 1
+Assert-Equal $unknown.Devices[0].Connection 'Wi-Fi + Unknown'
+Assert-Equal ($unknown.Devices[0].Target -split ':')[0] '12'
 'Android synthetic smoke passed'

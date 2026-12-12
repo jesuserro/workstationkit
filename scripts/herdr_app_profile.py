@@ -665,7 +665,7 @@ def validate_baseline_settings(settings):
         raise ValueError("Existing settings are outside the clean-install profile schema.")
 
 
-def android_payload(app, labels_file=None, selector=False):
+def android_payload(app, labels_file=None):
     labels = json.loads(labels_file.read_bytes()) if labels_file else {}
     if (not isinstance(labels, dict) or len(labels) > 12
             or any(not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", model)
@@ -706,15 +706,7 @@ def android_payload(app, labels_file=None, selector=False):
     if existing is not None and existing != candidate:
         raise ValueError("Unadopted Android Devices layout drift.")
     payload["app", path] = candidate
-
-    if selector:
-        path = "mods/wsk-layouts/main.js"
-        existing = read(checked_path(app, path))
-        before = b'["Infrastructure", [["operations-lab", "Health", ""]]],'
-        after = b'["Infrastructure", [["operations-lab", "Health", ""], ["android-devices", "Android Devices", ""]]],'
-        if existing is None or existing.count(before) + existing.count(after) != 1:
-            raise ValueError("Cannot safely locate the Infrastructure entry in the installed selector.")
-        payload["app", path] = existing.replace(before, after, 1)
+    # The HEC selector lists android-devices once herdr.layouts() reports it.
     return payload
 
 
@@ -735,14 +727,13 @@ def main():
     parser.add_argument("--sources", type=Path, help="Local Git clones named by sources.json keys")
     parser.add_argument("--keep-usage-bar", action="store_true", help="Keep slots for a separately supplied Usage Bar")
     parser.add_argument("--android-labels", type=Path, help="Private JSON map from Android models to labels")
-    parser.add_argument("--android-selector", action="store_true", help="Add Android Devices to the installed HEC selector")
     args = parser.parse_args()
     app = args.app_root.resolve()
     try:
         if args.action in ("android-dry-run", "android-apply"):
             if args.backup is None:
                 parser.error("--backup is required for the Android layout.")
-            apply({"app": app}, args.backup.resolve(), android_payload(app, args.android_labels, args.android_selector),
+            apply({"app": app}, args.backup.resolve(), android_payload(app, args.android_labels),
                   dry_run=args.action == "android-dry-run")
             return
         if args.action in ("adopt", "verify-adoption"):

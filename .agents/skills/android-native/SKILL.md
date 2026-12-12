@@ -19,7 +19,8 @@ Commander Windows for approved host work.
 - Have the operator verify external scrcpy video. The panel only confirms an
   initial process launch.
 - For optional Termux work, use the runbook's explicit target and debug-build
-  checks. Inventory locally by default. Install only reviewed packages after
-  opt-in and mark offline installs or updates SKIP.
+  checks. Run the maintenance script's default inventory. Install or update
+  only manifest packages with explicit `--approved`; offline runs report SKIP.
+  Never run a full upgrade.
 - Require separate authority for live provisioning, profile activation, device
   writes and destructive maintenance. Report unverified capability as pending.

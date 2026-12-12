@@ -29,8 +29,22 @@ export default class Android extends View {
     if (target) args.push("-Target", target);
     if (path) args.push("-DirectoryToken", encodeURIComponent(path));
     const result = await exec("powershell.exe", args, { on: null, timeout: action === "Devices" ? 18000 : 12000 });
-    if (result.code !== 0) throw new Error("Windows helper failed");
-    return JSON.parse(result.stdout);
+    if (result.code !== 0) throw new Error("Windows helper exit " + result.code);
+    const text = result.stdout.trim().replace(/^\uFEFF/, "");
+    if (!text) throw new Error("Windows helper returned no output");
+    let response;
+    try { response = JSON.parse(text); } catch { throw new Error("Windows helper returned invalid JSON"); }
+    if (!response || typeof response !== "object" || typeof response.State !== "string") {
+      throw new Error("Windows helper returned an unexpected schema");
+    }
+    return response;
+  }
+
+  // Fallback is set only for a transport merged by validated hardware identity.
+  async queryDevice(action, device, path) {
+    const response = await this.query(action, device.Target, path);
+    if (!device.Fallback || !["DISCONNECTED", "OFFLINE"].includes(response.State)) return response;
+    return this.query(action, device.Fallback, path);
   }
 
   refresh(cx) {
@@ -57,20 +71,21 @@ export default class Android extends View {
         this.status = response.Reason ?? response.State;
         this.versions = response.ToolVersions;
         this.refreshedAt = response.RefreshedAt;
-        if (this.target && !devices.some(d => d.Target === this.target && d.State === "CONNECTED")) {
-          this.select(null, cx);
-        }
+        const current = devices.find(d => this.target && d.Target === this.target && d.State === "CONNECTED");
+        if (current) this.device = current;
+        else if (this.target) this.select(null, cx);
         for (const device of devices.filter(d => d.State === "CONNECTED" && d.Target)) {
           try {
-            const health = await this.query("Health", device.Target);
+            const health = await this.queryDevice("Health", device);
             device.health = health.Data;
             if (health.State !== "CONNECTED") device.healthStatus = health.State;
             else device.healthAt = new Date();
           } catch { device.healthStatus = "Unavailable"; }
           cx.notify();
         }
-      } catch {
-        this.status = "Windows diagnostic unavailable";
+      } catch (error) {
+        this.status = "Windows diagnostic unavailable · " + (String(error?.message).startsWith("Windows helper")
+          ? error.message : "exec rejected or timed out");
         this.devices = [];
         this.versions = null;
         this.refreshedAt = null;
@@ -84,6 +99,7 @@ export default class Android extends View {
 
   select(device, cx) {
     this.target = device?.Target;
+    this.device = device;
     this.path = root;
     this.entries = [];
     this.listingReady = false;
@@ -97,6 +113,7 @@ export default class Android extends View {
   browse(path, cx) {
     if (!this.target || this.browsing) return;
     const target = this.target;
+    const device = this.device;
     const request = {};
     this.fileRequest = request;
     this.browsing = true;
@@ -105,7 +122,7 @@ export default class Android extends View {
     cx.notify();
     cx.spawn(async cx => {
       try {
-        const response = await this.query("Directory", target, path);
+        const response = await this.queryDevice("Directory", device, path);
         if (this.fileRequest !== request || this.target !== target) return;
         if (response.State !== "CONNECTED") {
           this.filesStatus = response.Reason ?? response.State;
@@ -136,7 +153,7 @@ export default class Android extends View {
     cx.notify();
     cx.spawn(async cx => {
       try {
-        const response = await this.query("Mirror", device.Target);
+        const response = await this.queryDevice("Mirror", device);
         this.status = response.Result ?? response.Reason ?? response.State;
       } catch { this.status = "Mirror unavailable"; }
       finally { this.mirroring = false; cx.notify(); }

@@ -107,6 +107,25 @@ function Invoke-AndroidTool($Path, [string[]]$Arguments, [int]$Timeout = 4000) {
     }
 }
 
+function Start-AndroidServer($Path, [int]$Timeout = 8000) {
+    # A redirected start leaks inheritable handles, including the caller's
+    # stdout pipe, into the long-lived server. Herdr exec then never sees EOF.
+    # ShellExecute creates the client without inheriting handles.
+    try {
+        $start = New-Object Diagnostics.ProcessStartInfo
+        $start.FileName = $Path
+        $start.Arguments = 'start-server'
+        $start.UseShellExecute = $true
+        $start.WindowStyle = 'Hidden'
+        $process = [Diagnostics.Process]::Start($start)
+        try {
+            if (-not $process.WaitForExit($Timeout)) { return @{ State = 'UNKNOWN'; Reason = 'ADB server start timed out' } }
+            if ($process.ExitCode -ne 0) { return @{ State = 'UNKNOWN'; Reason = 'ADB server start failed' } }
+            return @{ State = 'OK' }
+        } finally { $process.Dispose() }
+    } catch { return @{ State = 'UNKNOWN'; Reason = 'ADB server start failed' } }
+}
+
 function Get-AndroidDevices($Output) {
     $lines = @($Output -split '\r?\n' | Where-Object { $_.Trim() })
     if ($lines.Count -eq 0 -or $lines[0].Trim() -ne 'List of devices attached') {
@@ -149,6 +168,41 @@ function Get-AndroidDevices($Output) {
         elseif (@($devices.State | Sort-Object -Unique).Count -eq 1) { $devices[0].State }
         else { 'UNKNOWN' }
     return @{ State = $state; Devices = $devices }
+}
+
+function Merge-AndroidTransports($Adb, $Devices) {
+    # USB and wireless transports of one device share a model. Merge them only
+    # when each transport reports the same hardware serial; the serial and its
+    # digest never leave this process. A model match alone stays separate.
+    $candidates = @($Devices | Where-Object { $_.State -eq 'CONNECTED' -and $_.Model } |
+        Group-Object { $_.Model } | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Group })
+    foreach ($device in $candidates) {
+        $probe = Invoke-AndroidTool $Adb @('-t', $device.Transport, 'shell', '-T', 'getprop ro.serialno')
+        $serial = if ($probe.State -eq 'OK') { $probe.Output.Trim() }
+        # Fail closed on missing or generic placeholder serials.
+        if ($serial -cmatch '^[A-Za-z0-9]{6,32}$' -and $serial -notmatch '^(?:unknown|null|none|default|serial|0123456789abcdef?)$' -and
+                $serial -notmatch '^(.)\1+$') {
+            $sha = [Security.Cryptography.SHA256]::Create()
+            try { $device.Identity = [Convert]::ToBase64String($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($device.Model + [char]0 + $serial))) }
+            finally { $sha.Dispose() }
+        }
+    }
+    $merged = @{}
+    $rank = @{ 'USB' = 0; 'Wi-Fi' = 1; 'TCP' = 2; 'Unknown' = 3 }
+    $result = @(foreach ($device in $Devices) {
+        if (-not $device.Identity) { $device; continue }
+        if ($merged.ContainsKey($device.Identity)) { continue }
+        $group = @($Devices | Where-Object { $_.Identity -ceq $device.Identity } |
+            Sort-Object { $rank[$_.Connection] }, { [int]$_.Transport })
+        $primary = $group[0]
+        if ($group.Count -gt 1) {
+            $primary.Fallback = $group[1].Target
+            $primary.Connection = (@($group | ForEach-Object { $_.Connection } | Select-Object -Unique) -join ' + ')
+        }
+        $merged[$device.Identity] = $true
+        $primary
+    })
+    return $result
 }
 
 function Get-AndroidHealth($Output) {
@@ -287,13 +341,19 @@ function Invoke-Android($Mode, $Selection, $Scope, $Directory = '/sdcard') {
             return @{ State = 'UNAVAILABLE'; Reason = 'A different ADB is running' }
         }
     }
+    if ($servers.Count -eq 0) {
+        $server = Start-AndroidServer $adb
+        if ($server.State -ne 'OK') { return $server }
+    }
 
     $listing = Invoke-AndroidTool $adb @('devices', '-l')
     if ($listing.State -ne 'OK') { return $listing }
     $snapshot = Get-AndroidDevices $listing.Output
     if ($Mode -eq 'Devices') {
-        $snapshot.Devices = @($snapshot.Devices | ForEach-Object {
-            @{ State = $_.State; Target = $_.Target; Model = $_.Model; Connection = $_.Connection }
+        $snapshot.Devices = @(Merge-AndroidTransports $adb $snapshot.Devices | ForEach-Object {
+            $row = @{ State = $_.State; Target = $_.Target; Model = $_.Model; Connection = $_.Connection }
+            if ($_.Fallback) { $row.Fallback = $_.Fallback }
+            $row
         })
         if ($snapshot.Devices.Count -gt 1) {
             $connected = @($snapshot.Devices | Where-Object State -eq 'CONNECTED').Count

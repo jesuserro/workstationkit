@@ -16,7 +16,7 @@ SPEC.loader.exec_module(profile)
 
 def test_layout_chooser_javascript_fixtures():
     result = subprocess.run(
-        ["node", "--test", "tests/js/herdr_layout_chooser.test.mjs"],
+        ["node", "--test", "tests/js/herdr_layout_chooser.test.mjs", "tests/js/herdr_android_devices.test.mjs"],
         cwd=SCRIPT.parents[1],
         text=True,
         capture_output=True,
@@ -527,18 +527,17 @@ def test_android_assets_are_opt_in_and_rollback_preserves_capacity(tmp_path, mon
 
     selector = app / "mods/wsk-layouts/main.js"
     selector.parent.mkdir(parents=True)
-    custom = b'// personal edit\r\n["Infrastructure", [["operations-lab", "Health", ""]]],\r\n'
+    custom = b'// personal edit\r\n'
     selector.write_bytes(custom)
-    payload = profile.android_payload(app, labels, selector=True)
-    updated = payload["app", "mods/wsk-layouts/main.js"]
-    assert updated.replace(b', ["android-devices", "Android Devices", ""]', b"") == custom
+    payload = profile.android_payload(app, labels)
+    assert ("app", "mods/wsk-layouts/main.js") not in payload
 
     backup = tmp_path / "backup"
     profile.apply({"app": app}, backup, payload, dry_run=True)
     assert capacity.read_bytes() == original
     assert not backup.exists()
     profile.apply({"app": app}, backup, payload, dry_run=False)
-    assert profile.android_payload(app, labels, selector=True) == payload
+    assert profile.android_payload(app, labels) == payload
     mod = app / "mods/wsk-android-devices/main.js"
     mod_original = mod.read_bytes()
     mod.write_bytes(b"locally modified")

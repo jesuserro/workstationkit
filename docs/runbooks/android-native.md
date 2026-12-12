@@ -35,6 +35,10 @@ with an older process PATH. Ambiguous executable matches in a source and
 invalid explicit overrides fail closed. Automatic PATH resolution skips ADB
 beside scrcpy. A running server from a different ADB or an externally
 configured server endpoint blocks diagnostics and mirroring.
+When no ADB server is running, the helper first starts the selected one
+through ShellExecute. A server started from a redirected client inherits the
+caller's output pipe and keeps the Herdr exec open until it times out, which
+previously left the view blank after a reboot.
 
 If switching from an active SDK server, first coordinate with other Windows
 ADB clients. Close them and have the operator stop that server using the
@@ -62,6 +66,16 @@ several devices attached, inspect the model labels and confirm which one you
 intend to use. Disconnect unrelated devices if identity remains ambiguous.
 A target combines the ADB transport ID with a digest of its serial. Treat the
 token as private and short-lived.
+
+When the same model appears on more than one connected transport, Devices
+reads `ro.serialno` on each one and merges transports only when model and
+serial match. Missing output and generic values such as `unknown`, repeated
+characters or `0123456789ABCDEF` keep rows separate. The serial and its digest
+stay in the helper. A merged row prefers USB and labels its transports, for
+example `USB + Wi-Fi`. Unknown transport metadata is never shown as USB.
+The view retries Health, Directory and Mirror on the other transport once
+when the preferred one reports DISCONNECTED or OFFLINE. Rows that are
+unauthorized or offline are never probed or merged.
 
 | State | Interpretation |
 | --- | --- |
@@ -136,18 +150,16 @@ in the [Herdr profile runbook](herdr-app-windows-wsl.md).
 ```bash
 python3 scripts/herdr_app_profile.py android-dry-run \
   --app-root "$HERDR_PROFILE_APP" --backup "$HERDR_PROFILE_BACKUP" \
-  --android-labels "$PRIVATE_ANDROID_LABELS" --android-selector
+  --android-labels "$PRIVATE_ANDROID_LABELS"
 ```
 
-The optional selector flag inserts **Android Devices** under Infrastructure
-when its existing Health entry has the expected form. If the installed
-selector has a different Infrastructure entry, omit that flag and use the
-native palette or App CLI `layout.switch` with name `android-devices`.
-The installer preserves other selector bytes. After review, use
-`android-apply` with the same arguments and the App closed. Roll back with
-the same App root and private backup. A layout or mod drift error requires
-review of those files before upgrade. Roll back the optional selector change
-before full HEC reconciliation, then reapply if desired.
+The installer leaves the HEC selector unchanged. Once the layout is
+installed, the selector lists **Android Devices** under Infrastructure
+through the native `herdr.layouts()` API. The App CLI `layout.switch` with
+name `android-devices` also works. After review, use `android-apply` with
+the same arguments and the App closed. Roll back with the same App root and
+private backup. A layout or mod drift error requires review of those files
+before upgrade.
 
 Device health cards remain expanded. The view refreshes on entry and has a
 manual **Refresh** action. Select a connected device to browse its shared
@@ -235,25 +247,28 @@ session outside the Herdr view.
 ### Inventory and install optional packages
 
 [The Termux package manifest](../../config/windows/android/termux-packages.txt)
-lists names for the rolling Termux repositories. Review the list and use a
-local copy available to the Termux shell. The manifest installs no Android
-APKs and defines no services.
+declares the common packages for the rolling Termux repositories, including
+`tmux`, `htop`, `iperf3` and `dnsutils`. It installs no Android APKs and
+defines no services. Copy the manifest and
+[the maintenance script](../../config/windows/android/termux-maintenance.sh)
+to a reviewed local path available to the Termux shell, then run it with `sh`.
 
 ```bash
-mapfile -t packages < "$manifest"
-dpkg-query -W -f='${Package} ${Version}\n' "${packages[@]}"
-# Run only after separately approving installation.
-pkg install "${packages[@]}"
+sh termux-maintenance.sh "$manifest"                     # inventory (default)
+sh termux-maintenance.sh install "$manifest"             # plan only
+sh termux-maintenance.sh install "$manifest" --approved  # after approval
+sh termux-maintenance.sh update "$manifest" --approved   # after approval
 ```
 
-Set `$manifest` to the reviewed local file path before running these commands.
-Missing packages in the inventory are expected on a new install. Review the
-install prompt, including any dependency upgrades. Skip installation and
-updates when offline and record **SKIP**. Local package inventory can still
-run offline. Broad upgrades require separate opt-in and a tested maintenance
-procedure. The existing maintenance runner has no Termux stage. A future
-read-only reporting integration can be reviewed after the operator workflow
-is tested on both devices.
+Inventory reads the local dpkg database, changes nothing and works offline.
+Without `--approved`, install and update print a plan and change nothing.
+With approval, the script refreshes the package lists. If the repositories
+are unreachable, it prints **SKIP** and changes nothing. `install` adds only
+missing manifest packages with `--no-upgrade`. `update` upgrades only the
+manifest packages with `--only-upgrade`. In both cases apt may install or
+upgrade dependencies it resolves for those packages. Review its prompt before
+confirming. The script never runs a full or automatic upgrade. The existing
+maintenance runner has no Termux stage.
 
 ## Acceptance
 
@@ -265,6 +280,9 @@ is tested on both devices.
 | External scrcpy launch and S23 video | Operator verified S23 Health and live scrcpy video from the standalone preview, then restored Capacity. |
 | Dedicated Android Devices view | Operator accepted the view. Director verified explicit ADB targeting and bounded directory reads on both devices. |
 | Tablet Termux lab | Director verified interactive Bash in Termux home as the app UID, package smoke checks, battery API and a synthetic transfer hash. The synthetic files were removed. The second handset stayed outside this lab. |
+| Blank Android view after reboot | Root cause reproduced synthetically: a server started from a redirected client held the exec output pipe. Fixed by a ShellExecute server start. Live re-acceptance after a reboot is pending. |
+| Tablet read-only check, 2026-12-12 | Installed helper Devices and Health over Wi-Fi returned complete fields for the tablet (Android 17, API 37). Only the tablet was attached; the second handset and USB+Wi-Fi merge are UNKNOWN. No device writes. |
+| Termux manifest and maintenance script | Synthetic tests only. Device inventory, approved install and offline SKIP are pending operator runs. |
 | Tablet visual and connectivity checks | Interactive scrcpy launched. Keyboard and video acceptance, toast visibility, Boot after reboot and wireless pairing remain pending. The temporary SSH trial had no successful handshake and was cleaned up. |
 
 The operator should verify Capacity/default selection, keys and existing
