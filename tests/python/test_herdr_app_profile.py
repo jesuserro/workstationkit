@@ -14,6 +14,18 @@ profile = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(profile)
 
 
+def test_layout_chooser_javascript_fixtures():
+    result = subprocess.run(
+        ["node", "--test", "tests/js/herdr_layout_chooser.test.mjs"],
+        cwd=SCRIPT.parents[1],
+        text=True,
+        capture_output=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 @pytest.fixture
 def targets(tmp_path):
     roots = {"app": tmp_path / "app", "menu": tmp_path / "menu"}

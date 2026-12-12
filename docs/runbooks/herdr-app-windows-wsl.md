@@ -71,6 +71,19 @@ outside Git. Machine registration, provider auth, sessions, and private
 App settings belong to App/Core and the operator. Electrical and connector
 readings depend on the target host's available telemetry.
 
+The HEC layout chooser opens from the layout name or **Ctrl+Shift+L**.
+It starts on **All**, with Capacity first. Use **Engineering**, **Knowledge**,
+**Infrastructure**, or **Labs** to filter the list. A check mark identifies
+the active layout. Existing layout shortcuts still work.
+
+The chooser always lists the nine layouts managed by HEC. The native
+`herdr.layouts()` API lists layout IDs in the App's `layouts/` directory.
+When those IDs are present, the chooser adds Android Devices to
+**Infrastructure** and Supervision, Git History, and Timeline to **Labs**.
+If the API is unavailable, the chooser shows only the managed layouts.
+When merging the Android candidate, remove its literal Infrastructure row
+patch and keep its existing Android layout installation and rollback.
+
 Update a dependency by selecting a concrete upstream revision and verifying the
 license, notices and installed entry points. Update `sources.json` and rebase
 its narrow patches against a fresh stage. Run the pinned profile tests, check
