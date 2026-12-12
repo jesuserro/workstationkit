@@ -665,11 +665,57 @@ def validate_baseline_settings(settings):
         raise ValueError("Existing settings are outside the clean-install profile schema.")
 
 
+def android_payload(app, labels_file=None):
+    labels = json.loads(labels_file.read_bytes()) if labels_file else {}
+    if (not isinstance(labels, dict) or len(labels) > 12
+            or any(not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", model)
+                   or not isinstance(label, str) or not re.fullmatch(r"[^\x00-\x1f]{1,48}", label)
+                   or not label.strip() for model, label in labels.items())):
+        raise ValueError("Provide up to 12 Android model-to-label mappings.")
+
+    # Use a distinct mod so an earlier standalone preview can roll back independently.
+    mod = "wsk-android-devices"
+    folder = ASSETS / "android/mods" / mod
+    relative = f"mods/{mod}/Android.ps1"
+    native = subprocess.check_output(
+        ["wslpath", "-w", str(checked_path(app, relative))], text=True, timeout=5,
+    ).strip()
+    if not re.fullmatch(r"[A-Za-z]:\\[^\r\n]+", native):
+        raise ValueError("Android devices require an App home on a Windows drive.")
+    payload = {("app", relative): (ASSETS.parent / "android/Android.ps1").read_bytes()}
+    for name in ("main.js", "mod.json"):
+        path = f"mods/{mod}/{name}"
+        payload["app", path] = (folder / name).read_bytes().replace(
+            b"@ANDROID_SCRIPT@", json.dumps(native).encode(),
+        )
+    for (_, path), data in payload.items():
+        existing = read(checked_path(app, path))
+        if existing is not None and existing != data:
+            raise ValueError(f"Unadopted Android mod drift: {path}")
+
+    normalized = {model.upper().replace("_", "-"): label.strip() for model, label in labels.items()}
+    if len(normalized) != len(labels):
+        raise ValueError("Android labels contain duplicate normalized model names.")
+    path = "layouts/android-devices.json"
+    layout = json.loads((ASSETS / "android" / path).read_bytes())
+    for node in iter_nodes(layout):
+        if node.get("id") == "android-workspace":
+            node["content"]["props"] = {"labels": normalized}
+    candidate = json_bytes(layout)
+    existing = read(checked_path(app, path))
+    if existing is not None and existing != candidate:
+        raise ValueError("Unadopted Android Devices layout drift.")
+    payload["app", path] = candidate
+    # The HEC selector lists android-devices once herdr.layouts() reports it.
+    return payload
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("dry-run", "apply", "rollback", "adopt", "verify-adoption",
                                            "restore-dry-run", "restore", "local-ci-dry-run", "local-ci-apply", "agents-dry-run", "agents-apply",
-                                           "cockpit-dry-run", "cockpit-apply", "hec-dry-run", "hec-apply"))
+                                           "cockpit-dry-run", "cockpit-apply", "hec-dry-run", "hec-apply",
+                                           "android-dry-run", "android-apply"))
     parser.add_argument("--app-root", required=True, type=Path)
     parser.add_argument("--start-menu", type=Path)
     parser.add_argument("--snapshot", type=Path, help="Private approved snapshot directory")
@@ -680,9 +726,16 @@ def main():
     parser.add_argument("--notifier-dir", type=Path, help="Optional Windows directory for the Local CI notifier files")
     parser.add_argument("--sources", type=Path, help="Local Git clones named by sources.json keys")
     parser.add_argument("--keep-usage-bar", action="store_true", help="Keep slots for a separately supplied Usage Bar")
+    parser.add_argument("--android-labels", type=Path, help="Private JSON map from Android models to labels")
     args = parser.parse_args()
     app = args.app_root.resolve()
     try:
+        if args.action in ("android-dry-run", "android-apply"):
+            if args.backup is None:
+                parser.error("--backup is required for the Android layout.")
+            apply({"app": app}, args.backup.resolve(), android_payload(app, args.android_labels),
+                  dry_run=args.action == "android-dry-run")
+            return
         if args.action in ("adopt", "verify-adoption"):
             if args.manifest is None:
                 parser.error("--manifest is required for adoption.")

@@ -16,7 +16,7 @@ SPEC.loader.exec_module(profile)
 
 def test_layout_chooser_javascript_fixtures():
     result = subprocess.run(
-        ["node", "--test", "tests/js/herdr_layout_chooser.test.mjs"],
+        ["node", "--test", "tests/js/herdr_layout_chooser.test.mjs", "tests/js/herdr_android_devices.test.mjs"],
         cwd=SCRIPT.parents[1],
         text=True,
         capture_output=True,
@@ -496,3 +496,73 @@ def test_synology_probe_uses_bounded_tcp_without_ssh(monkeypatch):
     assert result["ports"] == {"DSM": False, "SMB": False}
     assert result["checkedAt"]
     assert calls == [(("192.168.0.10", 5000), 0.8), (("192.168.0.10", 445), 0.8)]
+
+
+def test_android_assets_are_opt_in_and_rollback_preserves_capacity(tmp_path, monkeypatch):
+    app = tmp_path / "app"
+    layouts = app / "layouts"
+    layouts.mkdir(parents=True)
+    capacity = layouts / "capacity.json"
+    original = (profile.HEC / "layouts/capacity.json").read_bytes()
+    capacity.write_bytes(original)
+    labels = tmp_path / "private-labels.json"
+    labels.write_text(json.dumps({"test_123": "Fixture handset"}))
+    native = r"C:\Fixture App\mods\wsk-android-devices\Android.ps1"
+    monkeypatch.setattr(profile.subprocess, "check_output", lambda *a, **k: native + "\n")
+
+    payload = profile.android_payload(app, labels)
+    assert set(payload) == {
+        ("app", "layouts/android-devices.json"),
+        ("app", "mods/wsk-android-devices/Android.ps1"),
+        ("app", "mods/wsk-android-devices/main.js"),
+        ("app", "mods/wsk-android-devices/mod.json"),
+    }
+    assert json.dumps(native).encode() in payload["app", "mods/wsk-android-devices/main.js"]
+    assert "android" not in profile.HEC_LAYOUTS
+
+    candidate = json.loads(payload["app", "layouts/android-devices.json"])
+    android = next(node for node in profile.iter_nodes(candidate) if node.get("id") == "android-workspace")
+    assert android["content"]["props"]["labels"] == {"TEST-123": "Fixture handset"}
+    assert candidate["children"][-1]["content"]["tab"] == "active"
+
+    selector = app / "mods/wsk-layouts/main.js"
+    selector.parent.mkdir(parents=True)
+    custom = b'// personal edit\r\n'
+    selector.write_bytes(custom)
+    payload = profile.android_payload(app, labels)
+    assert ("app", "mods/wsk-layouts/main.js") not in payload
+
+    backup = tmp_path / "backup"
+    profile.apply({"app": app}, backup, payload, dry_run=True)
+    assert capacity.read_bytes() == original
+    assert not backup.exists()
+    profile.apply({"app": app}, backup, payload, dry_run=False)
+    assert profile.android_payload(app, labels) == payload
+    mod = app / "mods/wsk-android-devices/main.js"
+    mod_original = mod.read_bytes()
+    mod.write_bytes(b"locally modified")
+    with pytest.raises(ValueError, match="Unadopted Android mod drift"):
+        profile.android_payload(app, labels)
+    assert mod.read_bytes() == b"locally modified"
+    mod.write_bytes(mod_original)
+    profile.rollback({"app": app}, backup)
+    assert list(layouts.iterdir()) == [capacity]
+    assert capacity.read_bytes() == original
+    assert selector.read_bytes() == custom
+
+
+def test_android_winget_import_matches_native_export_contract():
+    manifest = json.loads((profile.ASSETS.parent / "android/winget.json").read_bytes())
+    assert manifest["$schema"] == "https://aka.ms/winget-packages.schema.2.0.json"
+    assert manifest["WinGetVersion"] == "1.30.320"
+    source, = manifest["Sources"]
+    assert source["SourceDetails"] == {
+        "Argument": "https://cdn.winget.microsoft.com/cache",
+        "Identifier": "Microsoft.Winget.Source_8wekyb3d8bbwe",
+        "Name": "winget",
+        "Type": "Microsoft.PreIndexed.Package",
+    }
+    assert source["Packages"] == [
+        {"PackageIdentifier": "Google.PlatformTools", "Version": "37.0.4"},
+        {"PackageIdentifier": "Genymobile.scrcpy", "Version": "5.0.1"},
+    ]
