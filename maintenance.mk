@@ -1,11 +1,11 @@
-# On-demand only. NO cron, Task Scheduler, systemd timer or other automatic trigger.
+# On demand by default. Windows logon scheduling is an operator opt-in.
 DOTFILES_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 MAINTENANCE_PS := $(DOTFILES_DIR)/scripts/maintenance/manual-windows.ps1
 TOOLING_OPEN := $(DOTFILES_DIR)/scripts/maintenance/tooling_open.py
 
 .PHONY: maintenance-run maintenance-status maintenance-dry-run maintenance-preflight maintenance-report tooling-open maintenance-reverify-chatgpt
 
-# Explicit mutating entry point. Nothing updates until the human invokes it.
+# Mutating entry point for both manual runs and the opt-in logon task.
 # Terminal stays compact (full stage output in per-run logs); set
 # MAINTENANCE_FULL_OUTPUT=1 to stream everything. On a TTY the final tooling
 # report path is an OSC 8 hyperlink (Ctrl+click in Windows Terminal).

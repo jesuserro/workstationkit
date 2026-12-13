@@ -587,7 +587,7 @@ function Write-ToolingLinkBlock {
 if ($Status) {
   $disposition = Get-MaintenanceReportDisposition $state
   Write-MaintenanceLine ("report_disposition={0} ({1})" -f $disposition.Disposition, $disposition.Detail)
-  if (Test-Path $latestStatus) { Get-Content -LiteralPath $latestStatus } else { Write-MaintenanceLine "status=never-run (no scheduled maintenance)" }
+  if (Test-Path $latestStatus) { Get-Content -LiteralPath $latestStatus } else { Write-MaintenanceLine "status=never-run" }
   return
 }
 if ($Report) {
@@ -601,7 +601,7 @@ if ($Report) {
   return
 }
 if ($DryRun) {
-  Write-MaintenanceLine "DRY_RUN: Nothing is scheduled. Only 'make maintenance-run' initiates APT, Nix/Home Manager, WinGet and WSL."
+  Write-MaintenanceLine "DRY_RUN: 'make maintenance-run' initiates APT, Nix/Home Manager, WinGet and WSL. Manual by default; Windows logon scheduling is opt-in."
   Write-MaintenanceLine "DRY_RUN: APT upgrade; exact approved Git main Nix validation/build/downgrade guard/activation; verified WinGet packages; WSL update."
   Write-MaintenanceLine "DRY_RUN: FirstMate/Herdr/Treehouse/nonessential PKC are PIN-FROZEN; no upstream probe, refresh, or cutover."
   Write-MaintenanceLine "DRY_RUN: one tooling.md per run (Windows + WSL observed before APT and after all stages) with a click-to-open HTML link; 'make tooling-open' is the fallback (no auto-open)."
@@ -626,7 +626,7 @@ try {
   New-Item -ItemType Directory -Force -Path $runDir | Out-Null
   $eventsFile = Join-Path $runDir "maintenance-events.tsv"
   $outcomes = [ordered]@{ started=$started.ToString("o"); tooling_before="NOT_RUN"; apt="NOT_RUN"; nix="NOT_RUN"; winget="NOT_RUN"; wsl="NOT_RUN"; firstmate="NOT_RUN"; tooling="NOT_RUN"; run_dir=$runDir }
-  Write-MaintenanceLine ("WORKSTATIONKIT MAINTENANCE - {0} | manual only" -f $started.ToString("yyyy-MM-dd HH:mm:ss zzz"))
+  Write-MaintenanceLine ("WORKSTATIONKIT MAINTENANCE - {0}" -f $started.ToString("yyyy-MM-dd HH:mm:ss zzz"))
   if ($Simulate) { Write-MaintenanceLine "SIMULATION: $Scenario (no host maintenance commands)" }
 
   if ($Simulate) {

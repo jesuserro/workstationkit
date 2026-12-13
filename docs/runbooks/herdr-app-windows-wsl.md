@@ -640,12 +640,19 @@ The upgrade never starts anything. As the operator, in Windows PowerShell:
 $dir = "$env:LOCALAPPDATA\WorkstationKit\LocalCI"
 & "$dir\Herdr-LocalCI-Notifier.ps1" -TestToast   # one labelled synthetic toast, no CI event
 & "$dir\Herdr-LocalCI-Notifier.ps1" -DryRun      # prints what would be announced; claims nothing
-& "$dir\Herdr-LocalCI-Notifier.cmd"              # resident and hidden
+& "$env:SystemRoot\System32\wscript.exe" //B //Nologo "$dir\Herdr-LocalCI-Notifier.vbs"
 ```
 
 Stop a resident notifier with `Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
 Where-Object CommandLine -like '*Herdr-LocalCI-Notifier*' | ForEach-Object { Stop-Process -Id $_.ProcessId }`.
 The scripts run under the host PowerShell execution policy, like the Capacity launcher.
+The VBS launcher requires Windows Script Host and the deprecated VBScript engine
+(a Windows optional feature on newer builds). It resolves the PowerShell script
+and configuration beside itself, waits for the notifier and returns its exit
+code without opening a console. If VBScript is unavailable or disabled by policy,
+use the existing .cmd for manual operation, or retain the direct PowerShell task
+action with -WindowStyle Hidden if a transient console is acceptable. See
+[Windows Script Host](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/wscript).
 
 For opt-in logon persistence, install the notifier files through the profile
 procedure above, preview with `-DryRun`, and stop any manually launched copy.
@@ -655,7 +662,7 @@ already exists, inspect its settings before making a change.
 ```powershell
 $task = 'WorkstationKit Local CI Notifier'
 $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -File `"$dir\Herdr-LocalCI-Notifier.ps1`""
+$action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\wscript.exe" -Argument ('//B //Nologo "{0}\Herdr-LocalCI-Notifier.vbs"' -f $dir)
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
@@ -665,9 +672,14 @@ Get-ScheduledTask -TaskName $task
 Get-ScheduledTaskInfo -TaskName $task
 ```
 
+To migrate an existing task, first install the new launcher through the profile
+procedure above and verify that the task is the notifier for this account.
+Stop it, then use `Set-ScheduledTask -TaskName $task -Action $action`
+with the action above. Start it again to verify the change.
+
 Verify the task stays Running with the current user's enabled logon trigger,
-interactive limited principal, one PowerShell action pointing to the installed
-script, IgnoreNew, battery support and no time limit. A Running task or a
+interactive limited principal, one wscript.exe action pointing to the installed
+VBS launcher, IgnoreNew, battery support and no time limit. A Running task or a
 successful TestToast command establishes execution. Check notification visibility
 separately on the Windows desktop. A safe dedup check uses disposable collector
 state and separate poll processes, with no Windows or WSL reboot.

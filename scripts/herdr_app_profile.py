@@ -21,7 +21,11 @@ LAYOUTS = ("capacity", "metro", "supervision", "mission-control")
 CAPACITY_LABS = ("operations-lab", "git-history-lab")
 LAUNCHERS = ("Herdr - Capacity.cmd", "Herdr-Capacity.ps1")
 LOCAL_CI = "local-ci"
-NOTIFIER_FILES = ("Herdr-LocalCI-Notifier.ps1", "Herdr-LocalCI-Notifier.cmd")
+NOTIFIER_FILES = (
+    "Herdr-LocalCI-Notifier.ps1",
+    "Herdr-LocalCI-Notifier.cmd",
+    "Herdr-LocalCI-Notifier.vbs",
+)
 DISTRO = re.compile(r"[A-Za-z0-9._-]{1,64}")
 # Previous WSK-patched sources and the approved compact Git Graph mod manifest.
 GIT_ECONOMY_BASELINE = {
