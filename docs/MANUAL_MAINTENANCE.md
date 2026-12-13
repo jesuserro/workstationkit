@@ -5,8 +5,8 @@ reinicio y la configuración mínima de GitHub App están en
 [MAINTENANCE_RELIABILITY.md](MAINTENANCE_RELIABILITY.md). Las rutas históricas
 `dotfiles` se conservan deliberadamente para compatibilidad de estado.
 
-Solo el usuario decide cuándo ejecutar actualizaciones. **No existe una tarea
-programada a las 05:00**, cron, timer o servicio residente asociado.
+El mantenimiento es manual por defecto. El usuario puede habilitar una tarea
+nativa de Windows al iniciar sesión.
 
 ## Comandos
 
@@ -37,7 +37,50 @@ en terminal; por defecto los detalles están en los logs de cada fase.
 Los comandos de versiones, diferencias y actualizaciones disponibles siguen
 siendo de solo lectura. `maintenance-status` y `maintenance-dry-run` no mutan.
 
-## Fases del comando manual
+## Tarea opcional al iniciar sesión en Windows
+
+Desde la cuenta de Windows que utiliza WSL, guarda este ejemplo como
+`Maintenance-Logon.vbs` en una carpeta local de esa cuenta. Sustituye la
+distribución, el usuario Linux y la ruta WSL por los de tu instalación estable
+de WorkstationKit. Usa los mismos requisitos que para una ejecución manual.
+
+```vbscript
+Option Explicit
+Dim shell, command
+Set shell = CreateObject("WScript.Shell")
+command = "wsl.exe --distribution ExampleDistro --user example --cd ""/home/example/workstationkit"" --exec zsh -lc ""exec make maintenance-run"""
+WScript.Quit shell.Run(command, 0, True)
+```
+
+En el Programador de tareas de Windows, crea una tarea para tu cuenta:
+
+- **General** — ejecutar solo cuando el usuario haya iniciado sesión y con
+  privilegios limitados (deja desmarcada la opción de privilegios más altos).
+- **Desencadenador** — en cada inicio de sesión de ese usuario en Windows,
+  con un retraso de 3 minutos. Puede ejecutarse varias veces el mismo día.
+- **Acción** — iniciar `%SystemRoot%\System32\wscript.exe` con los argumentos
+  `//B //Nologo "C:\Path\To\Maintenance-Logon.vbs"`. Sustituye la ruta por la
+  del archivo local.
+- **Condiciones** — permitir el inicio con batería y continuar si el equipo
+  pasa a batería.
+- **Configuración** — si la tarea ya se está ejecutando, no iniciar otra
+  instancia (`IgnoreNew`). Desmarca la detención automática por duración para
+  dejar el límite de ejecución en `PT0S` (sin límite).
+
+La tarea se registra únicamente al guardarla en el Programador. El lanzador
+ejecuta WSL sin consola visible, espera a que termine y devuelve su código de
+salida al Programador. Requiere Windows Script Host y el motor VBScript, que
+está en desuso y puede ser una característica opcional. Si el motor no está
+disponible o la política lo deshabilita, ejecuta `make maintenance-run`
+manualmente desde WSL.
+[Documentación de Windows Script Host](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/wscript).
+
+Después de iniciar sesión, comprueba el resultado de la última ejecución en
+el Programador y consulta `make maintenance-report` o `make tooling-open`
+desde WSL. La tarea usa los mismos bloqueos, logs e informes que el comando
+manual. Para volver al modo manual, deshabilita o elimina la tarea.
+
+## Fases del mantenimiento
 
 La terminal muestra fases, estados, heartbeats y avisos relevantes de forma
 compacta, mientras que los logs conservan toda la salida stdout/stderr. `PHASED`
@@ -247,11 +290,11 @@ en instalación. `maintenance-dry-run` solo describe las operaciones, sin sondea
 ni escribir estado. Ninguno de estos comandos activa Home Manager.
 
 El preflight es una observación, no un permiso persistente ni un bloqueo nuevo
-para mantenimiento. Solo el deliberado `make maintenance-run` inicia las fases
-mutantes. Este vuelve a clonar main: si cambió desde el preflight, su SHA registrado
-es el que gobierna la ejecución. GitHub puede detectar/aprobar automáticamente;
-no hay actualización programada del host. El enlace local a `tooling.html` sigue
-apareciendo tras la ejecución explícita cuando el informe se genera correctamente.
+para mantenimiento. `make maintenance-run` inicia las fases mutantes tanto en
+modo manual como desde la tarea opcional. Vuelve a clonar main: si cambió desde
+el preflight, su SHA registrado gobierna la ejecución. GitHub puede detectar y
+aprobar automáticamente. En una terminal interactiva, el enlace local a
+`tooling.html` aparece cuando el informe se genera correctamente.
 
 Antes de evaluar ese clon limpio, la fase Nix exige el selector HOME privado
 `~/.config/workstation/home-mcp-tunnel-hostname` (archivo regular del usuario,
@@ -268,9 +311,8 @@ se rechaza sin imprimir hostnames; la recuperación pasa a inspección humana.
 ## Recuperación manual tras fallo parcial
 
 `make maintenance-preflight` y `make maintenance-dry-run` nunca activan ni revierten
-ningún componente. En la operación **manual** `make maintenance-run`, un fallo
-de activación intenta restaurar la generación Home Manager anterior (protección
-existente, no una activación programada). No revierte APT, WinGet o WSL.
+ningún componente. Durante `make maintenance-run`, un fallo de activación
+intenta restaurar la generación Home Manager anterior. No revierte APT, WinGet o WSL.
 Si esa restauración falla o ha dejado cambios parciales:
 conservar logs, consultar `make maintenance-status` y `make maintenance-report`,
 y revisar `runs/<id>/generations.tsv`, `revisions.txt` y `maintenance.log` antes

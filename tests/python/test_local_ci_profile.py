@@ -170,6 +170,16 @@ def test_notifier_script_contract():
     assert '-ConfigPath "%~dp0notifier.json"' in cmd
 
 
+def test_notifier_vbs_starts_hidden_and_returns_child_status():
+    text = (NOTIFIER / "Herdr-LocalCI-Notifier.vbs").read_text()
+    assert 'GetParentFolderName(WScript.ScriptFullName)' in text
+    assert 'powershell.exe -NoProfile -NonInteractive -File' in text
+    assert r'folder & "\Herdr-LocalCI-Notifier.ps1"""' in text
+    assert r'folder & "\notifier.json"""' in text
+    assert 'WScript.Quit shell.Run(command, 0, True)' in text
+    assert 'Bypass' not in text
+
+
 def test_notifier_script_parses_on_windows_powershell_when_available():
     powershell = shutil.which("powershell.exe")
     if powershell is None:
