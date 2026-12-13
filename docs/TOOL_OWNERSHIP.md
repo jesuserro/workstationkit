@@ -21,6 +21,7 @@ installation pin and compatibility boundary.
 | Bash, Zsh, Vim, Git and GitHub CLI config | Home Manager | Built from `nix/modules/` and `config/home/` |
 | AI client configs, prompts, commands, launchers, and supported PKC personal-policy materialization | Home Manager | Canonical repository sources, no shared skill-catalog wrapper |
 | MCP secret publication | sops-nix | Age identity remains local |
+| KeePassXC GUI and `keepassxc-cli` | Existing native Windows KeePassXC installation | Not duplicated in Nix; read-only `make keepassxc-status`; separate technical KDBX with user-mediated unlock; KeePassXC MCP registration on HOLD. [Runbook](runbooks/local-technical-auth.md) |
 | Nix installation and minimal OS packages | Host bootstrap | Required before Home Manager can run |
 | WSL/Windows and WinGet | Windows host scripts | Outside Linux user profile |
 | Native Windows Herdr App profile | WorkstationKit Windows host assets | Opt-in Capacity launcher and static profile. App/Core own machine registration and runtime state. [Runbook](runbooks/herdr-app-windows-wsl.md) |

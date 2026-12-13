@@ -390,6 +390,7 @@ test-pkc:
 		"$(CURDIR)/tests/python/test_memex_reviewr_pins.py" \
 		"$(CURDIR)/tests/python/test_opencode_go_smoke.py" \
 		"$(CURDIR)/tests/python/test_neon_readiness.py" \
+		"$(CURDIR)/tests/python/test_keepassxc_status.py" \
 		"$(CURDIR)/tests/python/test_agent_runtime_health.py" \
 		"$(CURDIR)/tests/python/test_auth_lifecycle.py" \
 		"$(CURDIR)/tests/python/test_mcp_remote.py" \
