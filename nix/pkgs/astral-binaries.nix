@@ -67,17 +67,17 @@ in
 {
   ruff = mkAstralBinary {
     pname = "ruff";
-    version = "0.17.6";
-    hash = "sha256-PI1aQmRVjfixWHzjJAm2WAabah71v+TSeUMesdtioYM=";
+    version = "0.17.8";
+    hash = "sha256-/df6yax2WNtcBFxmg0OOCOP1JPm61o7X6Ji5bjkVuW4=";
   };
   ty = mkAstralBinary {
     pname = "ty";
-    version = "0.0.107";
-    hash = "sha256-yYssN2fUQWG3Y0/4qn8N/D24QPxVhcyrIMyQpJrVTZM=";
+    version = "1.5.0";
+    hash = "sha256-XjmaDWKZsngWV6o/4WAtPsGNR6OaJi3THwC+Vr4KACM=";
   };
   uv = mkAstralBinary {
     pname = "uv";
-    version = "0.13.13";
-    hash = "sha256-km0RItQDP8f/DXENZUMNmP2y+tH9Un7n+3itJEkQonE=";
+    version = "0.14.0";
+    hash = "sha256-+upvekS+IIsQigNWqInK0CSR5ViSAnbIYiz4ydLKygg=";
   };
 }
