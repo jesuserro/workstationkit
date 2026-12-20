@@ -202,6 +202,18 @@ def test_gate_pins_the_cutover_and_stays_read_only() -> None:
         assert forbidden not in code
 
 
+def test_runbook_names_the_install_pin_separately_from_the_minimum() -> None:
+    runbook = (ROOT / "docs" / "runbooks" / "devxkit-consumer.md").read_text(encoding="utf-8")
+    pin_row = next(
+        line for line in runbook.splitlines() if line.startswith("| Recommended install pin |")
+    )
+    min_row = next(
+        line for line in runbook.splitlines() if line.startswith("| Minimum accepted version |")
+    )
+    assert f"`{CUTOVER_COMMIT}`" in pin_row
+    assert f"`{CUTOVER_VERSION}`" in min_row
+
+
 def test_agent_wrappers_delegate_in_both_profiles() -> None:
     ws = WORKSTATION.read_text(encoding="utf-8")
     assert "scripts/lib/devxkit_delegator.sh" in ws

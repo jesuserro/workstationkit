@@ -7,9 +7,12 @@ orchestration protocol. Do not edit the upstream checkout from this repository.
 
 ## Single pin and minimum version
 
-- The only executable pin authority is `scripts/lib/devxkit_delegator.sh`
-  (`DEVXKIT_CUTOVER_COMMIT`, minimum `DEVXKIT_CUTOVER_VERSION`). Tests read the pin from the
-  helper; there is no second pin file or installer.
+- The only executable pin authority is `scripts/lib/devxkit_delegator.sh`. It holds two
+  distinct values; tests read them from the helper and there is no second pin file or installer:
+  - **Recommended install pin** (`DEVXKIT_CUTOVER_COMMIT`): the exact commit the delegator prints
+    for the single `uv tool` owner. It is advice for (re)installation, never enforced.
+  - **Minimum accepted version** (`DEVXKIT_CUTOVER_VERSION`): the compatibility floor the gate
+    enforces for the basic wrappers. Updating the recommended pin does not raise it.
 - The gate requires `devxkit --version` to print `devxkit MAJOR.MINOR.PATCH` with a stable
   version at or above the minimum. Missing, older, malformed, pre-release or failing responses
   are refused (exit 3 for agent wrappers, 1 for the GitNexus diagnostics); after delegation,
@@ -27,10 +30,15 @@ orchestration protocol. Do not edit the upstream checkout from this repository.
   switches the same `uv tool` owner. Apply `devxkit skills install` only after a conflict-free
   preview.
 
-The active baseline is DevXKit **v1.1.0** at release commit
-`d46edb087a25cc73ced3ac9755b860274c4a6239` (tag `v1.1.0`, linear descendant of v1.0.1).
-The previous v1.0.1 baseline (`da65ccd6128baaa08f919898e77c8819141f2515`) and the
-v0.9.15 launch baseline remain historical rollout context, not accepted executable minimums.
+| Value | Current | Meaning |
+| --- | --- | --- |
+| Recommended install pin | `ac07b9be01333647f05b0051a31304aa8b487c98` | Integrated DevXKit `main` commit of the operative CLI (package 1.21.0); validated as an isolated `uv tool` install. It is **not** tag `v1.21.0`, which points to an older commit without the recent events. |
+| Minimum accepted version | `1.1.0` | Legacy compatibility floor for `agent-status`/`agent-tail` and the GitNexus diagnostics; other machines are not required to go above it. |
+
+The v1.1.0 release commit `d46edb087a25cc73ced3ac9755b860274c4a6239` (tag `v1.1.0`) was the
+previous install pin and still defines the minimum. The v1.0.1 baseline
+(`da65ccd6128baaa08f919898e77c8819141f2515`) and the v0.9.15 launch baseline remain historical
+rollout context, not accepted executable minimums.
 
 ## Active surfaces
 
