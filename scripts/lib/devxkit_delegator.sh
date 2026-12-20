@@ -34,8 +34,8 @@ devxkit_delegator_run() {
 	shift 2
 	local raw ver lowest
 	if ! command -v devxkit >/dev/null 2>&1; then
-		echo "[${label}] DevXKit CLI not found on PATH; refusing (minimum ${DEVXKIT_CUTOVER_VERSION}; recommended pin ${DEVXKIT_CUTOVER_COMMIT})." >&2
-		echo "[${label}] Install the recommended pin in the single uv tool owner (human, existing git credentials):" >&2
+		echo "[${label}] DevXKit CLI not found on PATH; refusing (cutover ${DEVXKIT_CUTOVER_VERSION}, commit ${DEVXKIT_CUTOVER_COMMIT})." >&2
+		echo "[${label}] Upgrade the single pinned owner (human, existing git credentials):" >&2
 		echo "[${label}]   uv tool install --force \"devxkit @ git+https://github.com/jesuserro/devxkit.git@${DEVXKIT_CUTOVER_COMMIT}\"" >&2
 		return "${fail_exit}"
 	fi
@@ -50,8 +50,8 @@ devxkit_delegator_run() {
 	fi
 	lowest="$(printf '%s\n%s\n' "${DEVXKIT_CUTOVER_VERSION}" "${ver}" | sort -V | head -n 1)"
 	if [[ "${lowest}" != "${DEVXKIT_CUTOVER_VERSION}" ]]; then
-		echo "[${label}] DevXKit ${DEVXKIT_CUTOVER_VERSION}+ required (recommended pin ${DEVXKIT_CUTOVER_COMMIT}); found: ${ver}. Refusing; no legacy fallback." >&2
-		echo "[${label}] Install the recommended pin in the single uv tool owner (human, existing git credentials):" >&2
+		echo "[${label}] DevXKit ${DEVXKIT_CUTOVER_VERSION}+ required (commit ${DEVXKIT_CUTOVER_COMMIT}); found: ${ver}. Refusing; no legacy fallback." >&2
+		echo "[${label}] Upgrade the single pinned owner (human, existing git credentials):" >&2
 		echo "[${label}]   uv tool install --force \"devxkit @ git+https://github.com/jesuserro/devxkit.git@${DEVXKIT_CUTOVER_COMMIT}\"" >&2
 		return "${fail_exit}"
 	fi
