@@ -230,3 +230,33 @@ session, credentials, model call or live global configuration.
 - Pi stopped at its workspace trust dialog without an OSC report; no persistent
   trust or provider configuration was changed. Pi native lifecycle and process
   discovery remain unverified.
+
+## Cursor launch identity drill
+
+Use the opt-in WorkstationKit `wsk-cursor-agent` entrypoint for Cursor tasks.
+The official vendor installer manages `~/.local/bin/cursor-agent` and its
+release target under `~/.local/share/cursor-agent/versions/<release>/cursor-agent`.
+The launcher resolves only that dedicated alias and requires a canonical regular
+executable at the versioned location before forwarding arguments.
+
+1. Run `wsk-cursor-agent --check` in the intended WSL terminal (or
+   `bin/wsk-cursor-agent --check` from this checkout before activation).
+   This checks the path and switch presence without running the vendor CLI.
+2. The switch record is `grok-switch.json` under `$CURSOR_CONFIG_DIR`, otherwise
+   `$XDG_CONFIG_HOME/cursor`, otherwise `~/.cursor`. Whitespace-only overrides
+   fall through to the next location. Any record at the selected
+   path, including a dangling symlink, yields HOLD. Missing or unexpected
+   executable targets and uncertain filesystem results also yield HOLD.
+3. On HOLD, stop. The operator owns vendor recovery using the official
+   [installer](https://cursor.com/install) and vendor guidance. Repeat the
+   check after recovery. The launcher leaves vendor aliases and config intact.
+4. After a successful check, use `wsk-cursor-agent` as the provider executable
+   for an authorized visible native launch without a task prompt. Inspect the
+   actual foreground UI and native provider report in the assigned tab before
+   sending any assignment or prompt. Grok, ambiguous identity or unknown
+   provider status remains HOLD. A versioned vendor executable has previously
+   opened Grok. The path/switch check establishes only the preflight conditions.
+
+The launcher reserves the standalone `--check` invocation. Other arguments are
+forwarded unchanged after the same preflight. It performs no signature or
+provenance verification. No global command routing is required.

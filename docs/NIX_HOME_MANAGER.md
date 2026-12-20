@@ -34,10 +34,13 @@ and ty 0.0.86. Both the home and office profiles consume this same package set,
 so both resolve ty 0.0.86. Cursor Agent is deliberately not a Nix
 package: its existing external installation at `~/.local/bin/cursor-agent`
 remains the single owner because it is not available in the locked unstable
-package set.
+package set. Home Manager publishes the opt-in `wsk-cursor-agent` launcher.
+Follow the [Cursor identity drill](runbooks/herdr-native-agents.md#cursor-launch-identity-drill)
+before using Cursor for assignments.
 
-Inspect the effective PATH without reading agent auth/configuration or starting
-an agent session:
+The status inventory invokes CLI version commands. Until Cursor foreground
+identity is verified by the drill, use `wsk-cursor-agent --check` for Cursor
+preflight and defer the combined agent status inventory.
 
 ```bash
 make agents-status
@@ -50,7 +53,7 @@ only the equivalent informational commands:
 
 ```bash
 codex --version
-cursor-agent --version
+wsk-cursor-agent --check
 opencode --version
 ```
 
