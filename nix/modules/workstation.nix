@@ -91,6 +91,7 @@ in
     ".local/bin/mcp-postgres-launcher" = executable ../../bin/mcp-postgres-launcher;
     ".local/bin/mcp-python-launcher" = executable ../../bin/mcp-python-launcher;
     ".local/bin/playwright-docker" = executable ../../bin/playwright-docker;
+    ".local/bin/wsk-cursor-agent" = executable ../../bin/wsk-cursor-agent;
     ".local/bin/docker-wsl-doctor" = executable ../../scripts/docker_wsl_doctor.py;
     ".local/bin/pkc-cursor-worktree" = executable ../../scripts/pkc-cursor-worktree.sh;
     ".local/bin/pkc-firstmate-visible" = executable ../../scripts/pkc-firstmate-visible.sh;
