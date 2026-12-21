@@ -1,8 +1,8 @@
 {
   "desktopCommander": {
     "package": "@wonderwhy-er/desktop-commander",
-    "version": "0.3.5",
-    "integrity": "sha512-9j8hBs2RiOoADayN9WjfV9xRJl+CW0O/A4jTLxak+16+B8bKcNeyoMZ9GZxVDBR0Bytbvg2LWe727AOQExVzBw=="
+    "version": "0.3.9",
+    "integrity": "sha512-RUqiCRTXCxCfdnku7PxanAdVNkc5qrl+zL0hdIZmoP2jCZNBBomLI3e4mzEWZeQkeFFR+uauFbPSJFJ8FNqSaw=="
   },
   "tunnelClient": {
     "repository": "openai/tunnel-client",
