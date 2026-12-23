@@ -548,6 +548,68 @@ def test_live_worktrees_are_observed_on_every_refresh(world):
     assert len([c for c in world.fake.calls() if c["e"] == "start"]) == 4
 
 
+def test_timed_out_checkout_is_retried_later_without_slowing_other_rows(world, monkeypatch):
+    """#39: one slow checkout must not make every refresh, and the lock, last OBSERVE_TIMEOUT."""
+    monkeypatch.setattr(collect, "OBSERVE_TIMEOUT", 0.3)
+    slow = world.feature.name
+    (world.fake.dir / f"{slow}.sleep").write_text("2")
+
+    def starts(name):
+        return len([c for c in world.fake.calls() if c["e"] == "start" and c["name"] == name])
+
+    world.monitor.snapshot(force=True)
+    assert starts(slow) == 1
+    world.fake.put(world.main.name, observation([run(state="live", result="incomplete", steps=[step(1, "running")])]))
+    world.clock.advance(5)
+    started = time.monotonic()
+    snap = world.monitor.snapshot(force=True)
+    assert time.monotonic() - started < 0.3 + 1.0  # the slow checkout was not awaited again
+    rows = {w["label"]: w for w in snap["worktrees"]}
+    assert rows[world.main.name]["status"] == "RUNNING"
+    assert rows[slow]["status"] == "UNKNOWN" and rows[slow]["unavailable"] == "timeout"
+    assert rows[slow]["runs"] == {"active": [], "current": None, "history": []}
+    assert starts(slow) == 1
+    world.clock.advance(collect.TIMEOUT_RETRY)
+    world.monitor.snapshot(force=True)
+    assert starts(slow) == 2
+
+
+def test_busy_lock_returns_a_labelled_recent_snapshot_not_all_unknown(world, monkeypatch):
+    monkeypatch.setattr(collect, "READER_LOCK_WAIT", 0.1)
+    world.fake.put(world.main.name, observation([run(result="pass")]))
+    world.monitor.snapshot(force=True)
+    world.clock.advance(collect.SNAPSHOT_TTL + 1)
+    with world.monitor.locked():  # the notifier (or another panel) owns the refresh
+        started = time.monotonic()
+        snap = world.monitor.snapshot()
+    assert time.monotonic() - started < collect.LOCK_TIMEOUT / 2
+    assert snap["refreshing"] is True and "unavailable" not in snap
+    assert snap["generated_at"] == T0 + 30  # its real age, never re-stamped as current
+    rows = {w["label"]: w["status"] for w in snap["worktrees"]}
+    assert rows[world.main.name] == "PASS"
+
+
+def test_busy_lock_with_stale_snapshot_still_fails_closed(world, monkeypatch):
+    monkeypatch.setattr(collect, "READER_LOCK_WAIT", 0.1)
+    world.fake.put(world.main.name, observation([run(result="pass")]))
+    world.monitor.snapshot(force=True)
+    # Within STALE_AFTER when the call starts, past it once the lock wait is over.
+    world.clock.advance(collect.STALE_AFTER - 1)
+    real_sleep = time.sleep
+    monkeypatch.setattr(collect.time, "sleep", lambda s: (world.clock.advance(1), real_sleep(s)))
+    with world.monitor.locked():
+        snap = world.monitor.snapshot()
+    assert snap["unavailable"] == "lock_timeout" and "refreshing" not in snap
+    assert all(w["status"] == "UNKNOWN" for w in snap["worktrees"])
+
+
+def test_busy_lock_without_any_snapshot_waits_then_fails_closed(world, monkeypatch):
+    monkeypatch.setattr(collect, "LOCK_TIMEOUT", 0.2)
+    with world.monitor.locked():
+        snap = world.monitor.snapshot([str(world.main)], force=True)
+    assert snap["unavailable"] == "lock_timeout" and snap["worktrees"] == []
+
+
 def test_cached_snapshot_is_shared_between_panel_and_notifier(world):
     world.monitor.snapshot(force=True)
     calls = len(world.fake.calls())

@@ -536,6 +536,11 @@ executed and reused time, up to ten recent runs, and a detail dialog on click.
 Unknown values stay unknown. The DAG figure is labelled as a declared dependency-path
 estimate and the observed critical path stays unavailable. A snapshot older than 90 seconds,
 or a failing collector, shows every row as UNKNOWN; a PASS is never inferred or carried over.
+A checkout whose observation times out shows UNKNOWN (`timeout`) and is retried after 60
+seconds, so it does not slow the other rows on every refresh. If another collector call is
+already refreshing, the panel waits about 2 seconds, then shows the last snapshot under
+**Cached snapshot from … ago** with each label marked `(cached)`. The same 90-second limit
+applies. The first cold refresh still waits for a slow checkout, up to 25 seconds.
 Issue numbers such as `#490` are read from conventional branch names only and are marked
 "not proven" in the dialog; DevXKit v1.18.0 provides no verified issue field, and its `agent`
 field is always null, so the panel says "none recorded". Local acceptance still comes from

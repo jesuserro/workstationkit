@@ -175,7 +175,7 @@ def test_gate_execs_exact_argv_output_and_exit_codes(tmp_path: Path) -> None:
 
 def test_gate_accepts_the_exact_cutover_and_newer_versions(tmp_path: Path) -> None:
     for index, version_line in enumerate(
-        (f"devxkit {CUTOVER_VERSION}", "devxkit 1.1.1", "devxkit 1.2.0", "devxkit 1.10.0", "devxkit 1.22.1", "devxkit 2.0.0")
+        (f"devxkit {CUTOVER_VERSION}", "devxkit 1.1.1", "devxkit 1.2.0", "devxkit 1.10.0", "devxkit 1.22.1", "devxkit 1.22.2", "devxkit 2.0.0")
     ):
         bin_dir = tmp_path / f"bin-accepted-{index}"
         _write_fake_devxkit(bin_dir, version_line=version_line)
