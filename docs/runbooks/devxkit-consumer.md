@@ -68,6 +68,37 @@ make agent-runtime-health
 
 A stale GitNexus index is not permission to refresh it: refresh is an explicit human action.
 
+## Public inventory
+
+`config/devxkit/repos.toml` declares exactly four public repositories, each on `main` with
+upstream `refs/remotes/origin/main`: `workstationkit` (`~/workstationkit`), `devxkit`
+(`~/devxkit`), `obsigen` (`~/proyectos/obsigen`) and `sacra73` (`~/proyectos/sacra73`).
+`tests/python/test_devxkit_consumer_inventory.py` pins that exact set. Because Home Manager
+never overwrites an existing local file, a machine that already has one adds new public entries
+by hand (or the operator moves it aside before a reviewed activation); never commit private
+paths to make the two match.
+
+## Authorized GitNexus refresh after a canonical main sync
+
+Operator procedure, run only with explicit human authorization for the named repositories:
+
+1. Fast-forward the canonical primary checkout to the merged `origin/main` (clean, on `main`,
+   HEAD equal to the local `refs/remotes/origin/main`). Do not fetch or switch on its behalf.
+2. Preview: `devxkit gitnexus refresh --repo <name> --dry-run` (repeat `--repo` as needed).
+3. Only after reviewing the preview: `devxkit gitnexus refresh --repo <name>`. Accept the
+   result only when DevXKit reports `REFRESHED` (or already fresh) for the exact main commit;
+   any refusal or failure stays a failure.
+
+No watcher, timer, hook or agent refreshes indexes without that approval. A linked worktree
+gets no index of its own: it uses the canonical main index as baseline context only. A
+temporary `--inventory <file>` may scope a one-off refresh without touching the local inventory.
+
+## Event receipts
+
+To wait for a processed ready/blocked receipt instead of polling by hand, use DevXKit's bounded
+ledger (`devxkit event status`, `devxkit event wait-receipt`). Flags, sentinel checks and
+semantics are owned and documented by DevXKit; see `devxkit event --help`.
+
 ## Native implementation placement on personal WSK profiles
 
 The personal launch workflow uses the operator's installed DevXKit 1.19
