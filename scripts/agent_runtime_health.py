@@ -3,6 +3,7 @@
 
 import argparse
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -411,7 +412,9 @@ def dc_status(env, probe, timeout):
     pid = row["unit"]["MainPID"]
     data = Path(env.get("XDG_DATA_HOME") or Path(env.get("HOME", "")) / ".local/share")
     expected = data / "home-mcp-tunnel/releases" / f"tunnel-client-{pins['tunnelClient']['version']}" / "tunnel-client"
-    entrypoint = data / "home-mcp-tunnel/releases" / f"desktop-commander-{pins['desktopCommander']['version']}" / "node_modules/@wonderwhy-er/desktop-commander/dist/index.js"
+    # Installer identity: DC version plus the exact npm lock digest.
+    lock_id = hashlib.sha256((ROOT / "config/home-mcp-tunnel/package-lock.json").read_bytes()).hexdigest()[:16]
+    entrypoint = data / "home-mcp-tunnel/releases" / f"desktop-commander-{pins['desktopCommander']['version']}-lock-{lock_id}" / "node_modules/@wonderwhy-er/desktop-commander/dist/index.js"
     row["pins"] = {"tunnel_client": pins["tunnelClient"]["version"], "desktop_commander": pins["desktopCommander"]["version"]}
     row["installed"] = {"tunnel_client": expected.is_file(), "desktop_commander": entrypoint.is_file()}
     row["child_version_state"] = "UNKNOWN"

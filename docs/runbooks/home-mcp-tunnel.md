@@ -295,7 +295,11 @@ terminal; never execute them through the active tunnel itself.
   then revoke the old key.
 - **Upgrade:** update `pins.json`, `package.json` and the lock in a reviewed
   change (see *Upstream version watch*), then run the installer. It installs
-  new versioned directories alongside the old ones. Run the smoke test,
+  new versioned directories alongside the old ones. A Desktop Commander
+  release is named by its version plus the npm lock digest
+  (`desktop-commander-<version>-lock-<digest>`), so a transitive-only lock
+  change installs a new release; an existing one is reused only when its
+  `package.json` and lock are byte-identical to the source. Run the smoke test,
   activate from an independent terminal, and keep the old directories until
   verified. To roll back, switch to the previous Home Manager generation; its
   unit still points at the old versioned directories.

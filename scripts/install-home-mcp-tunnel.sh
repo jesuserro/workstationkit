@@ -10,7 +10,7 @@ pins="$source_dir/pins.json"
 data="${XDG_DATA_HOME:-$HOME/.local/share}/home-mcp-tunnel"
 base="$data/releases"
 
-for tool in node npm curl unzip sha256sum; do
+for tool in node npm curl unzip sha256sum cmp; do
 	command -v "$tool" >/dev/null || {
 		echo "ERROR: $tool is required" >&2
 		exit 1
@@ -28,7 +28,10 @@ tc_version="$(pin tunnelClient.version)"
 tc_git_sha="$(pin tunnelClient.gitSha)"
 tc_asset="$(pin tunnelClient.asset)"
 tc_sha256="$(pin tunnelClient.sha256)"
-dc_target="$base/desktop-commander-$dc_version"
+# Immutable DC release identity: version plus the exact npm lock digest, so a
+# transitive-only lock change installs alongside (never reuses) the old release.
+dc_lock_id="lock-$(sha256sum -- "$source_dir/package-lock.json" | cut -c1-16)"
+dc_target="$base/desktop-commander-$dc_version-$dc_lock_id"
 tc_target="$base/tunnel-client-$tc_version"
 
 stages=()
@@ -61,6 +64,14 @@ if (pkg.version !== version || !existsSync(path.join(base, 'node_modules/@wonder
   process.exit(1);
 }
 NODE
+	# The digest only names the release; reuse requires byte-identical inputs.
+	local manifest
+	for manifest in package.json package-lock.json; do
+		if ! cmp -s -- "$source_dir/$manifest" "$1/$manifest"; then
+			echo "ERROR: Desktop Commander release $manifest differs from the source" >&2
+			exit 1
+		fi
+	done
 }
 
 verify_tc() {
@@ -84,7 +95,7 @@ install_dc() {
 		echo 'ERROR: package-lock.json integrity does not match pins.json' >&2
 		exit 1
 	fi
-	new_stage stage "desktop-commander-$dc_version"
+	new_stage stage "desktop-commander-$dc_version-$dc_lock_id"
 	cp -- "$source_dir/package.json" "$source_dir/package-lock.json" "$stage/"
 	# Upstream postinstall only sends install telemetry and fetches ripgrep;
 	# DC falls back to the Nix-profile rg on the service PATH.

@@ -11,6 +11,7 @@ service's environment scrub keeps the runtime key away from DC tools.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -37,9 +38,13 @@ PARALLEL_CALLS = 4
 def release_paths(data_home: Path) -> tuple[Path, Path]:
     pins = json.loads(PINS.read_text())
     base = data_home / "home-mcp-tunnel" / "releases"
+    # Installer identity: DC version plus the exact npm lock digest.
+    lock_id = hashlib.sha256(
+        (PINS.parent / "package-lock.json").read_bytes()
+    ).hexdigest()[:16]
     dc = (
         base
-        / f"desktop-commander-{pins['desktopCommander']['version']}"
+        / f"desktop-commander-{pins['desktopCommander']['version']}-lock-{lock_id}"
         / "node_modules/@wonderwhy-er/desktop-commander/dist/index.js"
     )
     tc = base / f"tunnel-client-{pins['tunnelClient']['version']}" / "tunnel-client"
