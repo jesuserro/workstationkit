@@ -32,7 +32,7 @@ orchestration protocol. Do not edit the upstream checkout from this repository.
 
 | Value | Current | Meaning |
 | --- | --- | --- |
-| Recommended install pin | `ac07b9be01333647f05b0051a31304aa8b487c98` | Integrated DevXKit `main` commit of the operative CLI (package 1.21.0); validated as an isolated `uv tool` install. It is **not** tag `v1.21.0`, which points to an older commit without the recent events. |
+| Recommended install pin | `e1990ffc2f070719407aed31b0bc715767a1f081` | Exact DevXKit PR #86 merge commit (package 1.22.1); required validation and wheel checks passed. |
 | Minimum accepted version | `1.1.0` | Legacy compatibility floor for `agent-status`/`agent-tail` and the GitNexus diagnostics; other machines are not required to go above it. |
 
 The v1.1.0 release commit `d46edb087a25cc73ced3ac9755b860274c4a6239` (tag `v1.1.0`) was the
