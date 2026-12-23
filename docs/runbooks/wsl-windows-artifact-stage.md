@@ -46,6 +46,16 @@ file into ChatGPT is a separate, authorized step:
 - If no authorized delivery path is available, the verified Windows path plus
   the receipt is the deliverable.
 
+Verified for small explicit text only (#59, 2026-12-23): one 87-byte synthetic
+UTF-8 file was staged to an unsynced private local `%TEMP%` folder and verified
+there with native Windows SHA-256. An authorized connector then read the exact
+short text, materialized it with the same SHA-256 and uploaded it to the private
+Library. Re-materializing the pinned version matched the original byte for byte
+(`cmp`), and the conversation accepted it as an attachment. For a similar small
+text artifact, compare the SHA-256 at each hop with the receipt. This does not
+establish binary, large-file or unattended delivery and adds no uploader. Hand
+any other artifact over manually from `windows_path`.
+
 ## Tests
 
 Deterministic contracts run in `make test-pkc`

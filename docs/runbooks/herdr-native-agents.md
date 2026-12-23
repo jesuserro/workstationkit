@@ -257,6 +257,12 @@ executable at the versioned location before forwarding arguments.
    provider status remains HOLD. A versioned vendor executable has previously
    opened Grok. The path/switch check establishes only the preflight conditions.
 
+Do not probe Cursor with the generic `cursor --version`. From WSL it reached
+the Windows remote shim, which unexpectedly bootstrapped Cursor Server and
+cleaned old installations. Use only `wsk-cursor-agent --check` and inspect the
+actual UI. A native Core report of `reported=false` / `status=null` means the
+status is unknown: it stays HOLD, even when the provider answers in the tab.
+
 The launcher reserves the standalone `--check` invocation. Other arguments are
 forwarded unchanged after the same preflight. It performs no signature or
 provenance verification. No global command routing is required.
