@@ -1,5 +1,6 @@
 """HOME Desktop Commander WSL tunnel contracts, evaluated without starting it."""
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -19,8 +20,11 @@ SMOKE = ROOT / "scripts" / "smoke-home-mcp-tunnel.py"
 RELEASES = "/home/jesus/.local/share/home-mcp-tunnel/releases"
 DC_VERSION = PINS["desktopCommander"]["version"]
 TC_VERSION = PINS["tunnelClient"]["version"]
+# Immutable release identity: version plus the exact npm lock digest prefix.
+LOCK_ID = hashlib.sha256((CONFIG / "package-lock.json").read_bytes()).hexdigest()[:16]
+DC_RELEASE = f"desktop-commander-{DC_VERSION}-lock-{LOCK_ID}"
 ENTRYPOINT = (
-    f"{RELEASES}/desktop-commander-{DC_VERSION}"
+    f"{RELEASES}/{DC_RELEASE}"
     "/node_modules/@wonderwhy-er/desktop-commander/dist/index.js"
 )
 TUNNEL_CLIENT = f"{RELEASES}/tunnel-client-{TC_VERSION}/tunnel-client"
@@ -279,3 +283,114 @@ def test_pinned_versions_live_only_in_pins_json():
         text = path.read_text()
         for version in (DC_VERSION, TC_VERSION):
             assert version not in text, (path.name, version)
+
+
+def test_smoke_resolves_the_same_lock_identified_release(tmp_path):
+    spec = importlib.util.spec_from_file_location("home_mcp_smoke", SMOKE)
+    smoke = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(smoke)
+    dc, _tc = smoke.release_paths(tmp_path)
+    assert dc.relative_to(tmp_path / "home-mcp-tunnel/releases").parts[0] == DC_RELEASE
+
+
+def _stub_install_root(tmp_path: Path) -> tuple[Path, Path, dict]:
+    """Copy the installer and tunnel config; stub npm and pre-place tunnel-client."""
+    root = tmp_path / "repo"
+    (root / "scripts").mkdir(parents=True)
+    shutil.copy2(INSTALL, root / "scripts" / INSTALL.name)
+    shutil.copytree(CONFIG, root / "config" / "home-mcp-tunnel")
+    data = tmp_path / "data"
+    releases = data / "home-mcp-tunnel" / "releases"
+    tc = releases / f"tunnel-client-{TC_VERSION}"
+    tc.mkdir(parents=True)
+    (tc / "tunnel-client").write_text(
+        f"#!/bin/sh\necho '{TC_VERSION}+{PINS['tunnelClient']['gitSha']} (stub)'\n"
+    )
+    (tc / "tunnel-client").chmod(0o755)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log = tmp_path / "npm.log"
+    # Stub npm ci: materialize only the files verify_dc inspects; no network.
+    (bin_dir / "npm").write_text(
+        "#!/bin/sh\n"
+        f"echo \"$*\" >> '{log}'\n"
+        'prefix=""; while [ $# -gt 0 ]; do [ "$1" = --prefix ] && prefix="$2"; shift; done\n'
+        'dc="$prefix/node_modules/@wonderwhy-er/desktop-commander"\n'
+        'mkdir -p "$dc/dist" && : > "$dc/dist/index.js"\n'
+        f'printf \'{{"version": "{DC_VERSION}"}}\' > "$dc/package.json"\n'
+    )
+    (bin_dir / "npm").chmod(0o755)
+    for tool in (
+        "node",
+        "curl",
+        "unzip",
+        "sha256sum",
+        "cmp",
+        "cut",
+        "dirname",
+        "env",
+        "mktemp",
+        "mv",
+        "rm",
+        "cp",
+        "mkdir",
+        "chmod",
+        "awk",
+    ):
+        found = shutil.which(tool)
+        if found is None:
+            pytest.skip(f"{tool} unavailable")
+        (bin_dir / tool).symlink_to(found)
+    env = {"PATH": str(bin_dir), "HOME": str(tmp_path), "XDG_DATA_HOME": str(data)}
+    return root, releases, env | {"NPM_LOG": str(log)}
+
+
+def _install(root: Path, env: dict) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [shutil.which("bash"), str(root / "scripts" / INSTALL.name)],
+        env={k: v for k, v in env.items() if k != "NPM_LOG"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_install_identity_isolates_lock_changes_and_requires_exact_bytes(tmp_path):
+    root, releases, env = _stub_install_root(tmp_path)
+    log = Path(env["NPM_LOG"])
+    legacy = releases / f"desktop-commander-{DC_VERSION}"
+    (legacy / "keep").mkdir(parents=True)
+
+    first = _install(root, env)
+    assert first.returncode == 0, first.stderr
+    current = releases / DC_RELEASE
+    assert f"READY {current}/node_modules/" in first.stdout
+    assert (current / "package-lock.json").read_bytes() == (
+        CONFIG / "package-lock.json"
+    ).read_bytes()
+    assert (legacy / "keep").is_dir(), "legacy version-only release kept for rollback"
+    assert len(log.read_text().splitlines()) == 1
+
+    # Byte-identical inputs reuse the immutable release without reinstalling.
+    assert _install(root, env).returncode == 0
+    assert len(log.read_text().splitlines()) == 1
+
+    # Same DC version, changed lock: a separate release; the old one is kept.
+    lock = root / "config/home-mcp-tunnel/package-lock.json"
+    lock.write_bytes(lock.read_bytes() + b"\n")
+    changed = _install(root, env)
+    assert changed.returncode == 0, changed.stderr
+    new_id = hashlib.sha256(lock.read_bytes()).hexdigest()[:16]
+    assert new_id != LOCK_ID
+    assert (releases / f"desktop-commander-{DC_VERSION}-lock-{new_id}").is_dir()
+    assert current.is_dir() and legacy.is_dir()
+    assert len(log.read_text().splitlines()) == 2
+
+    # Reuse never trusts the name alone: any byte difference is refused.
+    installed = (
+        releases / f"desktop-commander-{DC_VERSION}-lock-{new_id}" / "package.json"
+    )
+    installed.write_bytes(installed.read_bytes() + b" ")
+    tampered = _install(root, env)
+    assert tampered.returncode != 0
+    assert "package.json differs from the source" in tampered.stderr
