@@ -17,7 +17,7 @@ import ./mk-npm-cli.nix {
     runCommand
     ;
   pname = "quota-axi";
-  version = "0.1.56";
-  hash = "sha256-HV0WVOztQQCRKjVAIm6njvcRaUWcLTjgx3sCr6Mn0Ho=";
-  npmDepsHash = "sha256-BT5JjYr5sXOu6oV/fV4eMv0OC/dVY6WDTzePayxlTaQ=";
+  version = "0.1.67";
+  hash = "sha256-JE1Lt46FPJOIz4cFI+iqpCAXLi1eIUoz7g/62S236JU=";
+  npmDepsHash = "sha256-F53SF4UcTKHv5WrJnzVWlNShvRdiaBem23O2kEBqMk8=";
 }
