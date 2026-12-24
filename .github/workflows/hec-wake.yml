@@ -1,0 +1,15 @@
+name: HEC wake
+on:
+  workflow_run:
+    workflows: [test]
+    types: [completed]
+permissions: {}
+jobs:
+  notify:
+    if: github.repository == 'jesuserro/workstationkit'
+    permissions:
+      actions: read
+      pull-requests: write
+    uses: jesuserro/devxkit/.github/workflows/hec-wake-notify.yml@a303d7eca536eb4d54a02e76391935bc6e55f5d4
+    with:
+      workflow_name: test
