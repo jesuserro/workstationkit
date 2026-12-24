@@ -6,7 +6,7 @@ on:
 permissions: {}
 jobs:
   notify:
-    if: github.repository == 'jesuserro/workstationkit'
+    if: github.repository == 'jesuserro/workstationkit' && github.ref == 'refs/heads/main' && github.event.repository.default_branch == 'main'
     permissions:
       actions: read
       pull-requests: write
