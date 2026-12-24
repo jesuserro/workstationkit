@@ -32,7 +32,7 @@ orchestration protocol. Do not edit the upstream checkout from this repository.
 
 | Value | Current | Meaning |
 | --- | --- | --- |
-| Recommended install pin | `710a26ad4fe236016c816981339df764f2c5ef5b` | Exact DevXKit PR #90 merge commit, verified against the v1.22.5 release tag and the main sentinel. |
+| Recommended install pin | `b0e4c7958bbbd8c8e35f6728d8c11c9ddb1fe80e` | Exact DevXKit PR #93 merge commit, verified against the v1.22.7 release tag and the main sentinel. |
 | Minimum accepted version | `1.1.0` | Legacy compatibility floor for `agent-status`/`agent-tail` and the GitNexus diagnostics; other machines are not required to go above it. |
 
 The v1.1.0 release commit `d46edb087a25cc73ced3ac9755b860274c4a6239` (tag `v1.1.0`) was the
@@ -90,8 +90,16 @@ Operator procedure, run only with explicit human authorization for the named rep
    any refusal or failure stays a failure.
 
 No watcher, timer, hook or agent refreshes indexes without that approval. A linked worktree
-gets no index of its own: it uses the canonical main index as baseline context only. A
+uses the canonical index only as baseline context after verifying the shared Git common
+directory and matching the full indexed commit to the assigned base. A
 temporary `--inventory <file>` may scope a one-off refresh without touching the local inventory.
+
+## DevXKit v1.22.7 workflows
+
+Follow the [DevXKit v1.22.7 skills](https://github.com/jesuserro/devxkit/tree/v1.22.7)
+for local Playwright selection (exact `command_prefix` and `import_path` for CJS or ESM),
+linked worktree GitNexus checks and the native HEC exact receipt wait with a durable
+checkpoint and scheduled fallback.
 
 ## Event receipts
 
