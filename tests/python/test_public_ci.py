@@ -21,6 +21,30 @@ APP_TOKEN_ACTION = 'actions/create-github-app-token@bcd2ba49218906704ab6c1aa7969
 APP_PRESENCE_CHECK = 'Require governed maintenance App credentials'
 
 
+# The only approved reusable-workflow caller: an exact document, compared whole,
+# so any added key, trigger, permission, secret, step or ref change falls back to
+# the generic checks below and fails.
+MAIN_GUARD = ("github.repository == 'jesuserro/workstationkit' && github.ref == 'refs/heads/main'"
+              " && github.event.repository.default_branch == 'main'")
+APPROVED_REUSABLE_CALLERS = {
+    'hec-wake.yml': {
+        'name': 'HEC wake',
+        True: {'workflow_run': {'workflows': ['test'], 'types': ['completed']}},
+        'permissions': {},
+        'jobs': {'notify': {
+            'if': MAIN_GUARD,
+            'permissions': {'actions': 'read', 'pull-requests': 'write'},
+            'uses': 'jesuserro/devxkit/.github/workflows/hec-wake-notify.yml@a303d7eca536eb4d54a02e76391935bc6e55f5d4',
+            'with': {'workflow_name': 'test'},
+        }},
+    },
+}
+
+
+def is_approved_reusable_caller(name, workflow):
+    return name in APPROVED_REUSABLE_CALLERS and workflow == APPROVED_REUSABLE_CALLERS[name]
+
+
 def assert_governed_app_secret_step(name, job, step):
     """Only the maintenance App ID/key, only to mint a token or prove presence."""
     assert name in APP_SECRET_WORKFLOWS
@@ -39,11 +63,14 @@ def test_public_workflow_trust_boundaries():
         assert not any(v == 'write' for v in w.get('permissions', {}).values())
         trigger = w.get('on', w.get(True))
         assert 'pull_request_target' not in trigger
+        approved_caller = is_approved_reusable_caller(name, w)
         for job in w['jobs'].values():
             if 'write' in job.get('permissions', {}).values():
                 guard = job['if']
                 for clause in ("github.repository == 'jesuserro/workstationkit'", "github.ref == 'refs/heads/main'", "github.event.repository.default_branch == 'main'"):
                     assert clause in guard
+                if approved_caller:
+                    continue
                 assert set(trigger) <= {'schedule', 'workflow_dispatch'}
                 assert 'id-token' not in job['permissions']
             for step in job['steps']:
@@ -112,6 +139,30 @@ def test_fork_and_non_default_refs_cannot_enter_updater_write_jobs():
             ]:
                 expression = guard.replace('github.repository', repr(repo)).replace('github.ref', repr(ref)).replace('github.event.repository.default_branch', repr(default)).replace('&&', ' and ')
                 assert eval(expression, {'__builtins__': {}}) is expected
+
+
+def test_approved_reusable_caller_is_exact_and_fail_closed():
+    import copy
+    actual = workflows()['hec-wake.yml']
+    assert is_approved_reusable_caller('hec-wake.yml', actual)
+    job = lambda w: w['jobs']['notify']
+    tampers = [
+        lambda w: job(w).update(uses=job(w)['uses'].replace('a303d7eca536eb4d54a02e76391935bc6e55f5d4', 'v1.22.11')),
+        lambda w: job(w).update(secrets='inherit'),
+        lambda w: job(w).update(steps=[{'uses': 'actions/checkout@' + '0' * 40}]),
+        lambda w: job(w)['permissions'].update(contents='write'),
+        lambda w: job(w)['with'].update(workflow_name='Test'),
+        lambda w: job(w).update({'if': "github.repository == 'jesuserro/workstationkit'"}),
+        lambda w: w[True].update(pull_request=None),
+        lambda w: w[True]['workflow_run'].update(types=['requested', 'completed']),
+        lambda w: w['permissions'].update(actions='read'),
+        lambda w: w['jobs'].update(extra=copy.deepcopy(job(w))),
+    ]
+    for tamper in tampers:
+        tampered = copy.deepcopy(actual)
+        tamper(tampered)
+        assert not is_approved_reusable_caller('hec-wake.yml', tampered)
+    assert not is_approved_reusable_caller('other.yml', actual)
 
 
 def git(repo, *args):
