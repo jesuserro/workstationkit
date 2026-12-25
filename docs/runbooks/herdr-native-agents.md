@@ -281,6 +281,6 @@ TTY, or edit global hooks to force one. Use the fallback provider for tasks
 that need a native status, and keep #16 open until Cursor or Core provides a
 supported report path.
 
-Worker wake has no private API that truly wakes a worker. Use a local bounded
-wait with the Dot director's timer as backup. The only push signals are the
-existing GitHub notifications for PRs and `main`.
+Dot has no supported remote wake trigger for completion of a private worker
+without a PR. Use a local bounded receipt wait while the director is active and
+a scheduled check as backup. GitHub PR/CI notifications remain push-based.
