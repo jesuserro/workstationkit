@@ -40,6 +40,14 @@ Recorded hosted evidence:
   kept the sentinel and reran both required jobs (`validate` about 6
   minutes, `nix-validate` about 7 minutes).
 
+From v1.5.11, the sentinel can also mark main Nix as not applicable
+(`nix_docs_not_applicable`). It does this only after all reuse checks pass,
+when the PR profile build was explicitly skipped and the integrated diff only
+edits allowlisted Markdown in place (`docs/GIT_WORKFLOW.md`,
+`docs/runbooks/*.md`). This is separate from `reuse_nix`: no build ran.
+Replaying #77's integrated diff (`673d217..eea1fec`) locally classifies it as
+eligible. That is a local classification, not a hosted run.
+
 A skipped main job is not independent proof that those tests passed on
 `main`. Reuse is allowed only when the sentinel confirms the earlier PR
 evidence.
