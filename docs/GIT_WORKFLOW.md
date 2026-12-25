@@ -12,6 +12,38 @@ The Captain retains merge authority. Workers do not push directly to `origin`,
 merge, tag, or release unless the governing task explicitly delegates that
 operation.
 
+## Repository-native merge
+
+After the exact pull request required checks (`validate` and `nix-validate`)
+succeed on the PR head SHA, prefer a GitHub two-parent merge commit:
+
+```bash
+gh pr merge N --merge --match-head-commit SHA
+```
+
+`scripts/ci_main_integration.py` reuses prior PR validation only for one
+verified GitHub web-flow merge commit. Squash and rebase integrations keep
+full main `validate` and `nix-validate` enabled. Keep every fail-closed
+check: the required PR jobs, branch protection, exact `--match-head-commit`,
+and the existing sentinel verifier. Do not rewrite that verifier to accept
+squash or rebase. See
+[Main sentinel and exact-revision Local CI](runbooks/ci-main-sentinel.md).
+
+Recorded hosted evidence:
+
+- Pull request #75 merged as a two-parent GitHub merge commit. Main run
+  [`51632799062`](https://github.com/jesuserro/workstationkit/actions/runs/51632799062)
+  completed `main-sentinel` in 39 seconds and skipped `validate` and
+  `nix-validate` after the sentinel verified the reuse conditions.
+- Pull request #76 was squash-merged. Main run
+  [`51845852344`](https://github.com/jesuserro/workstationkit/actions/runs/51845852344)
+  kept the sentinel and reran both required jobs (`validate` about 6
+  minutes, `nix-validate` about 7 minutes).
+
+A skipped main job is not independent proof that those tests passed on
+`main`. Reuse is allowed only when the sentinel confirms the earlier PR
+evidence.
+
 ## Agent delivery
 
 FirstMate assigns one authoritative worker in a Treehouse worktree. The worker

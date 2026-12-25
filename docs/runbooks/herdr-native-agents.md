@@ -284,3 +284,46 @@ supported report path.
 Dot has no supported remote wake trigger for completion of a private worker
 without a PR. Use a local bounded receipt wait while the director is active and
 a scheduled check as backup. GitHub PR/CI notifications remain push-based.
+Do not promise a true Dot remote wake for a private worker.
+
+## Opt-in ACP observation route
+
+This opt-in route records Cursor ACP session evidence. It is not native Herdr
+OSC 7501 status. Keep #16 open. Never fake a native status from ACP process,
+session or receipt records.
+
+Use the installed `acpx` 0.19.4 client and the WorkstationKit
+`wsk-cursor-agent` launcher in the assigned trusted isolated worktree, with
+the existing vendor subscription:
+
+```bash
+acpx --agent 'wsk-cursor-agent acp --trust' \
+  --cwd "$ASSIGNED_WORKTREE" \
+  --model 'default[]' \
+  --mcp-config "$EMPTY_MCP_CONFIG"
+```
+
+`$EMPTY_MCP_CONFIG` is a private JSON file whose `mcpServers` value is an
+explicit empty array when project or global MCP servers should not be loaded.
+This route does not change authentication, hooks or global installs.
+
+Observed protocol and client facts from the 2026-12-25 Cursor Auto ACP
+dogfood:
+
+- Raw `initialize` and `session/new` used protocol version 1, advertised
+  image prompt capability, and reported `currentModelId` `default[]` with
+  the model name Auto.
+- `acpx` session `new` and `status` required the literal model id
+  `--model 'default[]'`. `--model auto` and `--model default` were rejected.
+- `--auth-policy fail` demanded `cursor_login`. `--auth-policy skip` allowed
+  the already logged-in native agent to create a session without a PIN or
+  API-key prompt.
+- Idle `status` and session metadata confirm the actual `agentCommand`.
+  `acpx` textual output can still print the default agent label `codex` when
+  `--agent` is overridden. That label is not provider identity.
+
+Structured ACP session process, status and a worker receipt are local
+self-reports. They do not become native Herdr Agents rows. Core 0.1.23 can
+still report `reported=false` and `status=null`. The director verifies the
+final result and timing independently. A live ACP worker is not proof that
+the assignment is working or done until that observation.
