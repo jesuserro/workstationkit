@@ -284,3 +284,77 @@ supported report path.
 Dot has no supported remote wake trigger for completion of a private worker
 without a PR. Use a local bounded receipt wait while the director is active and
 a scheduled check as backup. GitHub PR/CI notifications remain push-based.
+Do not promise a true Dot remote wake for a private worker.
+
+## Opt-in ACP observation route
+
+This opt-in route records Cursor ACP session evidence. It is not native Herdr
+OSC 7501 status. Keep #16 open. Never fake a native status from ACP process,
+session or receipt records.
+
+Use the installed `acpx` 0.19.4 client and the WorkstationKit
+`wsk-cursor-agent` launcher in the assigned trusted isolated worktree, with
+the existing vendor login. `--auth-policy skip` uses that existing login
+only; it does not start a new login, PIN or API-key flow. Permission mode is
+an operator choice for the launch, not a global config change. The
+2026-12-25 dogfood used `--approve-all` after explicit authorization.
+
+```bash
+ASSIGNED_WORKTREE="/path/to/assigned-worktree"
+EMPTY_MCP_CONFIG="/path/to/empty-mcp.json"
+SESSION_NAME="assigned-session"
+TASK_FILE="/path/to/task.md"
+
+ACPX=(
+  acpx
+  --agent "wsk-cursor-agent acp --trust"
+  --cwd "$ASSIGNED_WORKTREE"
+  --format json
+  --auth-policy skip
+  --approve-all
+  --model "default[]"
+  --mcp-config "$EMPTY_MCP_CONFIG"
+)
+
+"${ACPX[@]}" sessions new --name "$SESSION_NAME"
+"${ACPX[@]}" status --session "$SESSION_NAME"
+"${ACPX[@]}" prompt -s "$SESSION_NAME" -f "$TASK_FILE"
+"${ACPX[@]}" sessions close "$SESSION_NAME"
+```
+
+`$EMPTY_MCP_CONFIG` is a private JSON file with an explicit empty
+`mcpServers` array. That empty array means the ACP client delegates no MCP
+servers. It does not guarantee that the agent has no native globally
+configured MCP servers. This route does not change authentication, hooks or
+global installs.
+
+Observed protocol and client facts from the 2026-12-25 Cursor Auto ACP
+dogfood:
+
+- Raw `initialize` and `session/new` used protocol version 1, advertised
+  image prompt capability, and reported `currentModelId` `default[]` with
+  the model name Auto.
+- The literal model id `default[]` is required only when `--model` is set
+  explicitly. Omitting `--model` also returned `default[]`. `--model auto`
+  and `--model default` were rejected.
+- `--auth-policy fail` demanded `cursor_login`. `--auth-policy skip` allowed
+  the already logged-in native agent to create a session without a PIN or
+  API-key prompt.
+- Idle `status` and session metadata confirm the actual `agentCommand`.
+  `acpx` textual output can still print the default agent label `codex` when
+  `--agent` is overridden. That label is not provider identity.
+
+Director-confirmed ACP evidence from that dogfood, distinct from native
+Herdr state:
+
+- session `status` was `alive` during the worker turn;
+- the prompt stream contained structured tool-call updates;
+- the prompt result `stopReason` was `end_turn` and the HEC process exited
+  `0`;
+- a valid atomic owner-only ready receipt was written.
+
+Those ACP records remain local session evidence. They do not become native
+Herdr Agents rows. Core 0.1.23 can still report `reported=false` and
+`status=null`. Keep #16 open. The director verifies the final result and
+timing independently. A live ACP worker is not proof that the assignment is
+working or done until that observation.
