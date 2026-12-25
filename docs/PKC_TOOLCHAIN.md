@@ -83,7 +83,7 @@ Recorded in the repository:
 | gh-axi | **0.1.35** npm tarball + vendored lock | `nix/pkgs/axi/gh-axi.nix` (FM floor ≥ 0.1.29) |
 | chrome-devtools-axi | **0.1.38** npm tarball + vendored lock | `nix/pkgs/axi/chrome-devtools-axi.nix` |
 | tasks-axi | **0.2.6** npm tarball + vendored lock | `nix/pkgs/axi/tasks-axi.nix` (FM floor ≥ 0.2.6) |
-| quota-axi | **0.1.67** npm tarball + vendored lock | `nix/pkgs/axi/quota-axi.nix` (FM floor ≥ 0.1.51) |
+| quota-axi | **0.1.76** npm tarball + vendored runtime-only lock and `package.json` | `nix/pkgs/axi/quota-axi.nix` (FM floor ≥ 0.1.51); prebuilt `dist/`, so devDependencies are intentionally not vendored |
 | lavish-axi | deferred (presentation-only) | not packaged in Wave 3 |
 
 Primary `nixpkgs` remains `nixos-26.05` for Home Manager and shared packages.

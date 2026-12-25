@@ -266,3 +266,21 @@ status is unknown: it stays HOLD, even when the provider answers in the tab.
 The launcher reserves the standalone `--check` invocation. Other arguments are
 forwarded unchanged after the same preflight. It performs no signature or
 provenance verification. No global command routing is required.
+
+## Cursor native status drill, 2026-12-25 (#16)
+
+Installed Cursor CLI `2026.12.23-045d656` launched real Cursor Auto in a native
+tab with no prompt. The project `sessionStart` hook fired with the matching
+event, and `HC_TERMINAL_ID`/`HC_TERMINAL_SOCKET` were present. Its fds 0/1/2
+were not TTYs, and opening `/dev/tty` failed with `ENXIO`. Native status stayed
+unknown. Core 0.1.23 has no status-report RPC, so the adapter correctly stayed
+a no-op. The sanitized record is in a private local probe outside Git.
+
+Result: **HOLD**. Do not fake a status, write through `/proc/*/fd` or another
+TTY, or edit global hooks to force one. Use the fallback provider for tasks
+that need a native status, and keep #16 open until Cursor or Core provides a
+supported report path.
+
+Worker wake has no private API that truly wakes a worker. Use a local bounded
+wait with the Dot director's timer as backup. The only push signals are the
+existing GitHub notifications for PRs and `main`.
