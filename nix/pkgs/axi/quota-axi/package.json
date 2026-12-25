@@ -1,0 +1,55 @@
+{
+  "name": "quota-axi",
+  "version": "0.1.76",
+  "packageManager": "pnpm@11.1.1",
+  "description": "AXI CLI that reports local agent-provider quota windows without routing or credential minting",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kunchenguid/quota-axi.git"
+  },
+  "keywords": [
+    "quota",
+    "cli",
+    "agent",
+    "axi",
+    "toon",
+    "claude",
+    "codex",
+    "kimi"
+  ],
+  "bin": {
+    "quota-axi": "./dist/bin/quota-axi.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
+    }
+  },
+  "types": "./dist/src/index.d.ts",
+  "files": [
+    "dist",
+    "skills/quota-axi",
+    "LICENSE",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "dependencies": {
+    "@toon-format/toon": "2.1.0",
+    "axi-sdk-js": "^0.1.10",
+    "proxy-from-env": "2.1.0",
+    "undici": "6.29.2"
+  }
+}
