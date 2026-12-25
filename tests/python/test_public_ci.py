@@ -99,18 +99,24 @@ def test_public_workflow_trust_boundaries():
     ]
 
 
-@pytest.mark.parametrize('event, result, reuse, cancelled, expected', [
-    ('pull_request', 'skipped', '', False, True),
-    ('workflow_dispatch', 'skipped', '', False, True),
-    ('push', 'success', 'true', False, False),
-    ('push', 'success', 'false', False, True),
-    ('push', 'success', '', False, True),
-    ('push', 'failure', 'true', False, True),
-    ('push', 'success', 'false', True, False),
+@pytest.mark.parametrize('event, result, reuse, docs, cancelled, expected', [
+    ('pull_request', 'skipped', '', '', False, (True, True)),
+    ('workflow_dispatch', 'skipped', '', '', False, (True, True)),
+    ('push', 'success', 'true', 'false', False, (False, False)),
+    ('push', 'success', 'false', 'false', False, (True, True)),
+    ('push', 'success', '', '', False, (True, True)),
+    ('push', 'failure', 'true', 'false', False, (True, True)),
+    ('push', 'success', 'false', 'false', True, (False, False)),
+    # Docs-only not-applicable only ever suppresses nix-validate, never validate.
+    ('push', 'success', 'false', 'true', False, (True, False)),
+    ('push', 'failure', 'false', 'true', False, (True, True)),
+    ('push', 'success', 'false', '', False, (True, True)),
+    ('pull_request', 'skipped', '', 'true', False, (True, True)),
+    ('workflow_dispatch', 'skipped', '', 'true', False, (True, True)),
 ])
-def test_required_job_routing(event, result, reuse, cancelled, expected):
+def test_required_job_routing(event, result, reuse, docs, cancelled, expected):
     jobs = workflows()['test.yml']['jobs']
-    for name, output in [('validate', 'reuse_validate'), ('nix-validate', 'reuse_nix')]:
+    for index, name in enumerate(['validate', 'nix-validate']):
         job = jobs[name]
         assert job['needs'] == 'main-sentinel'
         expression = job['if']
@@ -118,11 +124,15 @@ def test_required_job_routing(event, result, reuse, cancelled, expected):
             '!cancelled()': not cancelled,
             'github.event_name': event,
             'needs.main-sentinel.result': result,
-            f'needs.main-sentinel.outputs.{output}': reuse,
+            'needs.main-sentinel.outputs.reuse_validate': 'true' if index else reuse,
+            'needs.main-sentinel.outputs.reuse_nix': reuse,
+            'needs.main-sentinel.outputs.nix_docs_not_applicable': docs,
         }.items():
             expression = expression.replace(token, repr(value))
+        assert 'needs.' not in expression
         expression = expression.replace('&&', ' and ').replace('||', ' or ')
-        assert eval(expression, {'__builtins__': {}}) is expected
+        assert eval(expression, {'__builtins__': {}}) is expected[index]
+    assert 'nix_docs_not_applicable' not in jobs['validate']['if']
 
 
 def test_fork_and_non_default_refs_cannot_enter_updater_write_jobs():
@@ -263,7 +273,7 @@ def integration(tmp_path, monkeypatch):
             'sha': tested, 'parents': [{'sha': before}, {'sha': head}], 'tree': {'sha': tree},
         },
     }
-    checkout = {'rev-list': f'{after} {before} {head}', 'diff': '', 'rev-parse': tree}
+    checkout = {'rev-list': f'{after} {before} {head}', 'diff': '', 'rev-parse': tree, 'raw': ''}
 
     def api(endpoint):
         result = evidence[endpoint]
@@ -273,6 +283,14 @@ def integration(tmp_path, monkeypatch):
 
     monkeypatch.setitem(policy['verify'].__globals__, 'api', api)
     monkeypatch.setitem(policy['verify'].__globals__, 'git', lambda command, *_: checkout[command])
+
+    def raw_diff(old, new):
+        assert (old, new) == (before, after)
+        if isinstance(checkout['raw'], Exception):
+            raise checkout['raw']
+        return checkout['raw']
+
+    monkeypatch.setitem(policy['verify'].__globals__, 'raw_diff', raw_diff)
     event_path = tmp_path / 'event.json'
     output = tmp_path / 'output'
     monkeypatch.setenv('GITHUB_EVENT_PATH', str(event_path))
@@ -287,11 +305,162 @@ def integration(tmp_path, monkeypatch):
     return verify, checkout, event, evidence, validation
 
 
+def outputs(reuse_nix, docs_only):
+    return (f'reuse_validate=true\nreuse_nix={str(reuse_nix).lower()}\n'
+            f'nix_docs_not_applicable={str(docs_only).lower()}\n')
+
+
+def raw_entry(path, old='100644', new='100644', status='M', a='1' * 40, b='2' * 40):
+    return f':{old} {new} {a} {b} {status}\0{path}\0'
+
+
+DOCS_ONLY = raw_entry('docs/GIT_WORKFLOW.md') + raw_entry('docs/runbooks/herdr-native-agents.md')
+
+
 @pytest.mark.parametrize('nix_build', ['success', 'skipped'])
 def test_exact_integration_reuses_only_checks_that_ran(integration, nix_build):
     verify, _, _, _, jobs = integration
     jobs[1]['steps'][1]['conclusion'] = nix_build
-    assert verify() == f'reuse_validate=true\nreuse_nix={str(nix_build == "success").lower()}\n'
+    assert verify() == outputs(nix_build == 'success', False)
+
+
+def test_docs_only_integration_marks_nix_not_applicable(integration, capsys):
+    verify, checkout, _, _, jobs = integration
+    jobs[1]['steps'][1]['conclusion'] = 'skipped'
+    checkout['raw'] = DOCS_ONLY
+    assert verify() == outputs(False, True)
+    log = capsys.readouterr().out
+    assert 'not applicable' in log and 'skipped' in log
+    assert not re.search(r'pass|succe|reus(ed|ing) .*build', log.replace('no Nix build result is reused', ''), re.IGNORECASE)
+
+
+def test_successful_build_never_doubles_as_docs_only(integration):
+    verify, checkout, _, _, _ = integration
+    checkout['raw'] = DOCS_ONLY
+    assert verify() == outputs(True, False)
+
+
+@pytest.mark.parametrize('build', [None, 'failure', 'cancelled', 'duplicate', 'neutral'])
+def test_docs_only_requires_explicitly_skipped_build(integration, build):
+    verify, checkout, _, _, jobs = integration
+    checkout['raw'] = DOCS_ONLY
+    steps = jobs[1]['steps']
+    if build is None:
+        steps.pop()
+    elif build == 'duplicate':
+        steps[1]['conclusion'] = 'skipped'
+        steps.append(dict(steps[1]))
+    else:
+        steps[1]['conclusion'] = build
+    assert verify() == outputs(False, False)
+
+
+@pytest.mark.parametrize('raw', [
+    '', None, 'garbage', DOCS_ONLY[:-1],
+    raw_entry('README.md'),
+    raw_entry('docs/AGENT_WORKFLOW.md'),
+    raw_entry('docs/runbooks/nested/x.md'),
+    raw_entry('docs/runbooks/x.txt'),
+    raw_entry('docs/runbooks/a b.md'),
+    raw_entry('docs/runbooks/.hidden.md'),
+    raw_entry('docs/runbooks/x.md\nflake.nix'),
+    DOCS_ONLY + raw_entry('scripts/ci_main_integration.py'),
+    DOCS_ONLY + raw_entry('flake.lock'),
+    raw_entry('docs/GIT_WORKFLOW.md', status='A', old='000000', a='0' * 40),
+    raw_entry('docs/GIT_WORKFLOW.md', status='D', new='000000', b='0' * 40),
+    raw_entry('docs/GIT_WORKFLOW.md', status='R100'),
+    raw_entry('docs/GIT_WORKFLOW.md', status='T', new='120000'),
+    raw_entry('docs/GIT_WORKFLOW.md', new='100755'),
+    raw_entry('docs/GIT_WORKFLOW.md', old='120000', new='120000'),
+    raw_entry('docs/GIT_WORKFLOW.md', old='160000', new='160000'),
+    raw_entry('docs/GIT_WORKFLOW.md', b='1' * 40),
+    raw_entry('docs/GIT_WORKFLOW.md', a='1' * 7, b='2' * 7),
+    raw_entry('docs/runbooks/x.md') * 65,
+])
+def test_non_eligible_integrated_diffs_keep_main_nix(integration, raw):
+    verify, checkout, _, _, jobs = integration
+    jobs[1]['steps'][1]['conclusion'] = 'skipped'
+    checkout['raw'] = raw
+    assert verify() == outputs(False, False)
+
+
+@pytest.mark.parametrize('error', [
+    subprocess.TimeoutExpired('git', 15), subprocess.CalledProcessError(128, 'git'),
+    UnicodeDecodeError('utf-8', b'\xff', 0, 1, 'synthetic'), OSError('synthetic'),
+])
+def test_unavailable_integrated_diff_keeps_main_nix(integration, error):
+    verify, checkout, _, _, jobs = integration
+    jobs[1]['steps'][1]['conclusion'] = 'skipped'
+    checkout['raw'] = error
+    assert verify() == outputs(False, False)
+
+
+def commit_all(repo, message):
+    git(repo, 'add', '-A')
+    git(repo, 'commit', '-qm', message)
+    return git(repo, 'rev-parse', 'HEAD')
+
+
+@pytest.mark.parametrize('change, expected', [
+    ('edit-docs', True), ('edit-readme', False), ('mixed', False), ('other-doc', False),
+    ('add', False), ('delete', False), ('rename', False), ('mode', False),
+    ('symlink', False), ('submodule', False), ('none', False),
+])
+def test_real_git_raw_diff_classification(tmp_path, monkeypatch, change, expected):
+    policy = runpy.run_path(str(ROOT / 'scripts/ci_main_integration.py'))
+    repo = tmp_path / 'repo'
+    (repo / 'docs/runbooks').mkdir(parents=True)
+    git(repo, 'init', '-q')
+    for path in ['README.md', 'docs/GIT_WORKFLOW.md', 'docs/AGENT_WORKFLOW.md',
+                 'docs/runbooks/one.md', 'scripts.py']:
+        (repo / path).write_text(f'synthetic {path}\n')
+    before = commit_all(repo, 'synthetic base')
+    runbook = repo / 'docs/runbooks/one.md'
+    if change == 'edit-docs':
+        runbook.write_text('edited\n')
+        (repo / 'docs/GIT_WORKFLOW.md').write_text('edited\n')
+    elif change == 'edit-readme':
+        (repo / 'README.md').write_text('edited\n')
+    elif change == 'mixed':
+        runbook.write_text('edited\n')
+        (repo / 'scripts.py').write_text('edited\n')
+    elif change == 'other-doc':
+        (repo / 'docs/AGENT_WORKFLOW.md').write_text('edited\n')
+    elif change == 'add':
+        (repo / 'docs/runbooks/two.md').write_text('new\n')
+    elif change == 'delete':
+        runbook.unlink()
+    elif change == 'rename':
+        runbook.rename(repo / 'docs/runbooks/two.md')
+    elif change == 'mode':
+        runbook.chmod(0o755)
+    elif change == 'symlink':
+        runbook.unlink()
+        runbook.symlink_to('../GIT_WORKFLOW.md')
+    elif change == 'submodule':
+        runbook.unlink()
+        git(repo, 'rm', '-q', '--cached', 'docs/runbooks/one.md')
+        git(repo, 'update-index', '--add', '--cacheinfo', f'160000,{before},docs/runbooks/one.md')
+    if change == 'none':
+        git(repo, 'commit', '-q', '--allow-empty', '-m', 'synthetic empty')
+    elif change == 'submodule':
+        git(repo, 'commit', '-qm', 'synthetic gitlink')
+    else:
+        commit_all(repo, 'synthetic change')
+    after = git(repo, 'rev-parse', 'HEAD')
+    monkeypatch.chdir(repo)
+    assert policy['nix_not_applicable'](before, after) is expected
+
+
+def test_nix_does_not_read_docs_only_allowlist():
+    # Nix may copy the tree; no expression may read, import or execute a doc path.
+    for path in [ROOT / 'flake.nix', *(ROOT / 'nix').rglob('*.nix')]:
+        code = path.read_text()
+        assert not re.search(r'\.\.?/(\.\./)*docs\b|\}/docs\b', code), path
+        assert re.findall(r'\$\{sourceRoot\}[^"]*', code) in ([], ['${sourceRoot}/scripts/install-home-mcp-tunnel.sh']), path
+        assert not re.search(r'readDir|filterSource|fileset', code), path
+    installer = (ROOT / 'scripts/install-home-mcp-tunnel.sh').read_text()
+    assert 'docs' not in installer
 
 
 @pytest.mark.parametrize('ambiguity', [
@@ -307,6 +476,9 @@ def test_unproven_integration_runs_full_suite(integration, ambiguity):
     tested = evidence[f'git/commits/{"d" * 40}']
     run = next(value['workflow_runs'][0] for key, value in evidence.items()
                if key.startswith('actions/workflows/'))
+    # Docs-only evidence never rescues a failed integration check.
+    checkout['raw'] = DOCS_ONLY
+    jobs[1]['steps'][1]['conclusion'] = 'skipped'
     if ambiguity == 'direct':
         checkout['rev-list'] = f'{after} {event["before"]}'
     elif ambiguity == 'force':
