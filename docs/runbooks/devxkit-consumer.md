@@ -32,7 +32,7 @@ orchestration protocol. Do not edit the upstream checkout from this repository.
 
 | Value | Current | Meaning |
 | --- | --- | --- |
-| Recommended install pin | `d7f195ca408ae7c7fb9a84cb151db71642c49291` | DevXKit PR #104 merge commit for v1.22.14. [Main sentinel run 52081599063](https://github.com/jesuserro/devxkit/actions/runs/52081599063) passed. |
+| Recommended install pin | `c0272e86d11e2d7020176f566c29ec53ded5f9c5` | DevXKit PR #106 merge commit for v1.22.15. [Main sentinel run 52130743740](https://github.com/jesuserro/devxkit/actions/runs/52130743740) passed. |
 | Minimum accepted version | `1.1.0` | Legacy compatibility floor for `agent-status`/`agent-tail` and the GitNexus diagnostics; other machines are not required to go above it. |
 
 The v1.1.0 release commit `d46edb087a25cc73ced3ac9755b860274c4a6239` (tag `v1.1.0`) was the
@@ -116,7 +116,7 @@ Run `devxkit skills list` to discover available procedures and
 `devxkit skills show devxkit-gitnexus-recovery` for MCP diagnostics.
 Check the current client separately for loaded skills and tools.
 
-Follow the [DevXKit v1.22.14 skills](https://github.com/jesuserro/devxkit/tree/v1.22.14)
+Follow the [DevXKit v1.22.15 skills](https://github.com/jesuserro/devxkit/tree/v1.22.15)
 for local Playwright selection (exact `command_prefix` and `import_path` for CJS or ESM),
 linked worktree GitNexus checks and the native HEC exact receipt wait with a durable
 checkpoint and scheduled fallback.
