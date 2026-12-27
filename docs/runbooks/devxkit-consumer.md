@@ -78,6 +78,22 @@ never overwrites an existing local file, a machine that already has one adds new
 by hand (or the operator moves it aside before a reviewed activation); never commit private
 paths to make the two match.
 
+### Private local inventory
+
+Keep a complete user-owned TOML file outside Git and the Home Manager
+target. Start from the public template and add local entries there. Keep
+the file private and review public updates separately. DevXKit selects one
+inventory, with `--inventory` taking precedence over `DEVXKIT_REPOS_FILE`
+and the default `~/.config/devxkit/repos.toml`.
+
+```bash
+devxkit gitnexus status --all --inventory "$HOME/.config/devxkit/private.toml"
+DEVXKIT_REPOS_FILE="$HOME/.config/devxkit/private.toml" devxkit gitnexus status --all
+```
+
+Use either form to check the selected inventory after activation. Keep
+private paths and status output local. See [client checks and CLI fallback](../GITNEXUS_OPERATIONAL_POLICY.md#code-intelligence-by-client).
+
 ## Authorized GitNexus refresh after a canonical main sync
 
 Operator procedure, run only with explicit human authorization for the named repositories:
@@ -95,6 +111,10 @@ directory and matching the full indexed commit to the assigned base. A
 temporary `--inventory <file>` may scope a one-off refresh without touching the local inventory.
 
 ## DevXKit v1.22.11 workflows
+
+Run `devxkit skills list` to discover available procedures and
+`devxkit skills show devxkit-gitnexus-recovery` for MCP diagnostics.
+Check the current client separately for loaded skills and tools.
 
 Follow the [DevXKit v1.22.11 skills](https://github.com/jesuserro/devxkit/tree/v1.22.11)
 for local Playwright selection (exact `command_prefix` and `import_path` for CJS or ESM),
