@@ -21,7 +21,7 @@ installation pin and compatibility boundary.
 | Bash, Zsh, Vim, Git and GitHub CLI config | Home Manager | Built from `nix/modules/` and `config/home/` |
 | AI client configs, prompts, commands, launchers, and supported PKC personal-policy materialization | Home Manager | Canonical repository sources, no shared skill-catalog wrapper |
 | MCP secret publication | sops-nix | Age identity remains local |
-| KeePassXC GUI and `keepassxc-cli` | Existing native Windows KeePassXC installation | Not duplicated in Nix; read-only `make keepassxc-status`; separate technical KDBX with user-mediated unlock; KeePassXC MCP registration on HOLD. [Runbook](runbooks/local-technical-auth.md) |
+| KeePassXC GUI and `keepassxc-cli` | Existing native Windows KeePassXC installation | Not duplicated in Nix; read-only `make keepassxc-status`; optional human-only technical KDBX; KeePassXC MCP registration on HOLD. [Runbook](runbooks/local-technical-auth.md) |
 | Nix installation and minimal OS packages | Host bootstrap | Required before Home Manager can run |
 | WSL/Windows and WinGet | Windows host scripts | Outside Linux user profile |
 | Native Windows Herdr App profile | WorkstationKit Windows host assets | Opt-in Capacity launcher and static profile. App/Core own machine registration and runtime state. [Runbook](runbooks/herdr-app-windows-wsl.md) |
@@ -33,7 +33,7 @@ installation pin and compatibility boundary.
 | WorkstationKit-specific GitNexus host checks and post-commit policy | WorkstationKit | Retained local refresh/pending helpers and shared libraries still serve the host/hook contracts; overlap is documented in the historical adoption record, not a second cross-project service |
 | Portable skills, context and delivery | DevXKit | Explicit package-owned `devxkit-*` skills distribution; project-local data stays with each consumer; no copy in Dotfiles |
 | Agent process status and transcript tail | DevXKit via thin Home Manager delegators (minimum ≥1.1.0, fail closed) | [active consumer contract](runbooks/devxkit-consumer.md); runtime auth and machine readiness remain Dotfiles |
-| Independent DevXKit package | Single user-level `uv tool` git pin; human upgrade command only | Canonical v1.1.0 release commit pinned; v1.1.0 consumer baseline ([upgrade and rollback](runbooks/devxkit-consumer.md)); future upgrades require human authority; no secret in Nix/CI, no second copy, no retired DIL bootstrap |
+| Independent DevXKit package | Single user-level `uv tool` git pin; human upgrade command only | Recommended v1.22.15 install pin; v1.1.0 compatibility floor ([upgrade and rollback](runbooks/devxkit-consumer.md)); future upgrades require human authority; no secret in Nix/CI, no second copy, no retired DIL bootstrap |
 | Authentication, caches, sessions, FirstMate/Treehouse state | Runtime tools and local machine | Mutable and untracked |
 | HOME Desktop Commander WSL (stdio DC via OpenAI Secure MCP Tunnel) | Home Manager `services.home-mcp-tunnel` on home-wsl only; runtimes pinned in `config/home-mcp-tunnel/pins.json` | Private `runtime.env` stays local; DC Remote is retired; [operator runbook](runbooks/home-mcp-tunnel.md) |
 | HOME Desktop Commander Windows | WorkstationKit native Windows installer and per-user scheduled task | Separate personal tunnel and current-user DPAPI credentials. [Operator runbook](runbooks/home-mcp-tunnel-windows.md) |

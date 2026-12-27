@@ -1,9 +1,12 @@
 # Local technical authentication with KeePassXC
 
-This runbook is opt-in. It describes how an operator can keep the few
-credentials needed to sign native CLIs into their own local profiles in a
-separate KeePassXC database. Agents never receive vault contents. They use the
-native CLI profiles that already exist and the existing readiness checks.
+The status command checks the native Windows CLI version. Operators can use
+their existing native CLI profiles directly. A separate technical KeePassXC
+database is optional and reserved for human use.
+
+**OpenBao remains on HOLD.** Keep existing credentials in their current
+stores. This workflow requires no migration, additional store or new KDBX.
+MCP secret publication stays with sops-nix.
 
 ## Ownership
 
@@ -37,34 +40,21 @@ covers `NO`, `UNRECOGNIZED`, `TIMEOUT` and `NOT_EXECUTABLE`. `duplicate: YES`
 means a Linux copy exists beside the Windows owner. Remove it before relying
 on either copy.
 
-## Procedure (operator)
+## Optional human use and user-mediated unlock
 
-1. **Separate technical KDBX.** In the KeePassXC GUI on Windows, create a new
-   database used only for technical, non-personal credentials, such as a
-   bootstrap token or a recovery code for a CLI login. Keep it in your Windows
-   profile, outside Git, outside any worktree and outside the Nix store. Don't
-   reuse your personal vault. Don't put this database's master password in the
-   vault itself, in sops, in an environment variable or in any agent config.
-2. **User-mediated unlock.** Unlock the database interactively in the
-   KeePassXC GUI or in your own terminal (`keepassxc-cli.exe open <db>`). Never
-   do this in an agent pane or tab. Each unlock is a human action. Nothing
-   unlocks unattended, and no key file without a password stands in for you.
-3. **Native client authentication.** Use the value to finish the native CLI's
-   own login flow in your own terminal: `gh auth login`, `vercel login`,
-   `neon login`, or `neon profile create <name> --api-key -` for a technical key
-   typed or pasted on stdin, never as an argument ([NEON.md](../NEON.md)). The CLI
-   stores its session in its existing local profile. Then lock the database.
-4. **Agent verification.** Agents check the result only through the existing
-   read-only evidence: `make agent-runtime-health`, `make neon-readiness` and
-   the CLI's own status commands. They never read the vault, the CLI token store
-   or process environments.
+If you already use a dedicated technical KDBX, keep it outside Git, worktrees
+and the Nix store. Keep personal entries separate. Keep the master password
+out of the vault, sops, environment variables and agent configuration.
+Unlock the database yourself in the Windows GUI. Complete the native client's
+login in your own session and lock the database. Agents use existing readiness
+checks such as `make agent-runtime-health` and `make neon-readiness`.
 
 ## Fixed operations
 
 | Who | Allowed | Output |
 |---|---|---|
 | Agent | `make keepassxc-status` only | Fixed categories, no vault access |
-| Operator, own terminal | `keepassxc-cli.exe --version`, `db-info <db>`, `ls <db> [group]` | Non-secret metadata, kept out of agent context |
+| Operator, own terminal | `keepassxc-cli.exe --version` | CLI version |
 | Operator, GUI | Create, edit and rotate entries | Stays in KeePassXC |
 
 Agents must not run, wrap or request any of these, nor pipe their output into

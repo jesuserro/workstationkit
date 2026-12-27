@@ -21,9 +21,9 @@
 # Unchanged by pin updates; other machines are not forced above it.
 DEVXKIT_CUTOVER_VERSION="1.1.0"
 # Recommended install pin for the single uv tool owner: the reviewed DevXKit main
-# merge commit of PR #104 (DevXKit v1.22.14). Printed in remediation messages only;
+# merge commit of PR #106 (DevXKit v1.22.15). Printed in remediation messages only;
 # never enforced.
-DEVXKIT_CUTOVER_COMMIT="d7f195ca408ae7c7fb9a84cb151db71642c49291"
+DEVXKIT_CUTOVER_COMMIT="c0272e86d11e2d7020176f566c29ec53ded5f9c5"
 
 devxkit_delegator_run() {
 	if [[ $# -lt 3 ]]; then
