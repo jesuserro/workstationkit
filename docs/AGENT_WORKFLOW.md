@@ -6,7 +6,7 @@ Read repository instructions and the relevant project or workflow documentation 
 WorkstationKit manages client configuration and launchers. Check
 [code intelligence by client](GITNEXUS_OPERATIONAL_POLICY.md#code-intelligence-by-client)
 for GitNexus, Serena and Context7. For portable workflows, see the
-[DevXKit skills](runbooks/devxkit-consumer.md#devxkit-v12211-workflows) and
+[DevXKit skills](runbooks/devxkit-consumer.md#devxkit-workflows) and
 [private inventory selection](runbooks/devxkit-consumer.md#private-local-inventory).
 Keep upstream changes in the owning repository.
 Remove a portable implementation only after verifying adoption and confirming

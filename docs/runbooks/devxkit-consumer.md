@@ -32,7 +32,7 @@ orchestration protocol. Do not edit the upstream checkout from this repository.
 
 | Value | Current | Meaning |
 | --- | --- | --- |
-| Recommended install pin | `a303d7eca536eb4d54a02e76391935bc6e55f5d4` | Exact DevXKit PR #100 merge commit, verified against the v1.22.11 release tag and the main sentinel. |
+| Recommended install pin | `d7f195ca408ae7c7fb9a84cb151db71642c49291` | DevXKit PR #104 merge commit for v1.22.14. [Main sentinel run 52081599063](https://github.com/jesuserro/devxkit/actions/runs/52081599063) passed. |
 | Minimum accepted version | `1.1.0` | Legacy compatibility floor for `agent-status`/`agent-tail` and the GitNexus diagnostics; other machines are not required to go above it. |
 
 The v1.1.0 release commit `d46edb087a25cc73ced3ac9755b860274c4a6239` (tag `v1.1.0`) was the
@@ -110,13 +110,13 @@ uses the canonical index only as baseline context after verifying the shared Git
 directory and matching the full indexed commit to the assigned base. A
 temporary `--inventory <file>` may scope a one-off refresh without touching the local inventory.
 
-## DevXKit v1.22.11 workflows
+## DevXKit workflows
 
 Run `devxkit skills list` to discover available procedures and
 `devxkit skills show devxkit-gitnexus-recovery` for MCP diagnostics.
 Check the current client separately for loaded skills and tools.
 
-Follow the [DevXKit v1.22.11 skills](https://github.com/jesuserro/devxkit/tree/v1.22.11)
+Follow the [DevXKit v1.22.14 skills](https://github.com/jesuserro/devxkit/tree/v1.22.14)
 for local Playwright selection (exact `command_prefix` and `import_path` for CJS or ESM),
 linked worktree GitNexus checks and the native HEC exact receipt wait with a durable
 checkpoint and scheduled fallback.
