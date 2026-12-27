@@ -9,6 +9,8 @@ for GitNexus, Serena and Context7. For portable workflows, see the
 [DevXKit skills](runbooks/devxkit-consumer.md#devxkit-v12211-workflows) and
 [private inventory selection](runbooks/devxkit-consumer.md#private-local-inventory).
 Keep upstream changes in the owning repository.
+Remove a portable implementation only after verifying adoption and confirming
+that no callers still depend on it.
 
 Before changing a function, class, or method, run GitNexus upstream impact analysis. Warn before HIGH or CRITICAL edits. If the index is stale, run `make gitnexus-status` and ask before refreshing. Before committing, run GitNexus changed-scope detection. Use the managed CLI when MCP is unavailable; see [shared agent access](GITNEXUS_OPERATIONAL_POLICY.md#shared-agent-access-v1072). Baseline graph evidence is not exact worktree coverage.
 
