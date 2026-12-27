@@ -230,3 +230,131 @@ session, credentials, model call or live global configuration.
 - Pi stopped at its workspace trust dialog without an OSC report; no persistent
   trust or provider configuration was changed. Pi native lifecycle and process
   discovery remain unverified.
+
+## Cursor launch identity drill
+
+Use the opt-in WorkstationKit `wsk-cursor-agent` entrypoint for Cursor tasks.
+The official vendor installer manages `~/.local/bin/cursor-agent` and its
+release target under `~/.local/share/cursor-agent/versions/<release>/cursor-agent`.
+The launcher resolves only that dedicated alias and requires a canonical regular
+executable at the versioned location before forwarding arguments.
+
+1. Run `wsk-cursor-agent --check` in the intended WSL terminal (or
+   `bin/wsk-cursor-agent --check` from this checkout before activation).
+   This checks the path and switch presence without running the vendor CLI.
+2. The switch record is `grok-switch.json` under `$CURSOR_CONFIG_DIR`, otherwise
+   `$XDG_CONFIG_HOME/cursor`, otherwise `~/.cursor`. Whitespace-only overrides
+   fall through to the next location. Any record at the selected
+   path, including a dangling symlink, yields HOLD. Missing or unexpected
+   executable targets and uncertain filesystem results also yield HOLD.
+3. On HOLD, stop. The operator owns vendor recovery using the official
+   [installer](https://cursor.com/install) and vendor guidance. Repeat the
+   check after recovery. The launcher leaves vendor aliases and config intact.
+4. After a successful check, use `wsk-cursor-agent` as the provider executable
+   for an authorized visible native launch without a task prompt. Inspect the
+   actual foreground UI and native provider report in the assigned tab before
+   sending any assignment or prompt. Grok, ambiguous identity or unknown
+   provider status remains HOLD. A versioned vendor executable has previously
+   opened Grok. The path/switch check establishes only the preflight conditions.
+
+Do not probe Cursor with the generic `cursor --version`. From WSL it reached
+the Windows remote shim, which unexpectedly bootstrapped Cursor Server and
+cleaned old installations. Use only `wsk-cursor-agent --check` and inspect the
+actual UI. A native Core report of `reported=false` / `status=null` means the
+status is unknown: it stays HOLD, even when the provider answers in the tab.
+
+The launcher reserves the standalone `--check` invocation. Other arguments are
+forwarded unchanged after the same preflight. It performs no signature or
+provenance verification. No global command routing is required.
+
+## Cursor native status drill, 2026-12-25 (#16)
+
+Installed Cursor CLI `2026.12.23-045d656` launched real Cursor Auto in a native
+tab with no prompt. The project `sessionStart` hook fired with the matching
+event, and `HC_TERMINAL_ID`/`HC_TERMINAL_SOCKET` were present. Its fds 0/1/2
+were not TTYs, and opening `/dev/tty` failed with `ENXIO`. Native status stayed
+unknown. Core 0.1.23 has no status-report RPC, so the adapter correctly stayed
+a no-op. The sanitized record is in a private local probe outside Git.
+
+Result: **HOLD**. Do not fake a status, write through `/proc/*/fd` or another
+TTY, or edit global hooks to force one. Use the fallback provider for tasks
+that need a native status, and keep #16 open until Cursor or Core provides a
+supported report path.
+
+Dot has no supported remote wake trigger for completion of a private worker
+without a PR. Use a local bounded receipt wait while the director is active and
+a scheduled check as backup. GitHub PR/CI notifications remain push-based.
+Do not promise a true Dot remote wake for a private worker.
+
+## Opt-in ACP observation route
+
+This opt-in route records Cursor ACP session evidence. It is not native Herdr
+OSC 7501 status. Keep #16 open. Never fake a native status from ACP process,
+session or receipt records.
+
+Use the installed `acpx` 0.19.4 client and the WorkstationKit
+`wsk-cursor-agent` launcher in the assigned trusted isolated worktree, with
+the existing vendor login. `--auth-policy skip` uses that existing login
+only; it does not start a new login, PIN or API-key flow. Permission mode is
+an operator choice for the launch, not a global config change. The
+2026-12-25 dogfood used `--approve-all` after explicit authorization.
+
+```bash
+ASSIGNED_WORKTREE="/path/to/assigned-worktree"
+EMPTY_MCP_CONFIG="/path/to/empty-mcp.json"
+SESSION_NAME="assigned-session"
+TASK_FILE="/path/to/task.md"
+
+ACPX=(
+  acpx
+  --agent "wsk-cursor-agent acp --trust"
+  --cwd "$ASSIGNED_WORKTREE"
+  --format json
+  --auth-policy skip
+  --approve-all
+  --model "default[]"
+  --mcp-config "$EMPTY_MCP_CONFIG"
+)
+
+"${ACPX[@]}" sessions new --name "$SESSION_NAME"
+"${ACPX[@]}" status --session "$SESSION_NAME"
+"${ACPX[@]}" prompt -s "$SESSION_NAME" -f "$TASK_FILE"
+"${ACPX[@]}" sessions close "$SESSION_NAME"
+```
+
+`$EMPTY_MCP_CONFIG` is a private JSON file with an explicit empty
+`mcpServers` array. That empty array means the ACP client delegates no MCP
+servers. It does not guarantee that the agent has no native globally
+configured MCP servers. This route does not change authentication, hooks or
+global installs.
+
+Observed protocol and client facts from the 2026-12-25 Cursor Auto ACP
+dogfood:
+
+- Raw `initialize` and `session/new` used protocol version 1, advertised
+  image prompt capability, and reported `currentModelId` `default[]` with
+  the model name Auto.
+- The literal model id `default[]` is required only when `--model` is set
+  explicitly. Omitting `--model` also returned `default[]`. `--model auto`
+  and `--model default` were rejected.
+- `--auth-policy fail` demanded `cursor_login`. `--auth-policy skip` allowed
+  the already logged-in native agent to create a session without a PIN or
+  API-key prompt.
+- Idle `status` and session metadata confirm the actual `agentCommand`.
+  `acpx` textual output can still print the default agent label `codex` when
+  `--agent` is overridden. That label is not provider identity.
+
+Director-confirmed ACP evidence from that dogfood, distinct from native
+Herdr state:
+
+- session `status` was `alive` during the worker turn;
+- the prompt stream contained structured tool-call updates;
+- the prompt result `stopReason` was `end_turn` and the HEC process exited
+  `0`;
+- a valid atomic owner-only ready receipt was written.
+
+Those ACP records remain local session evidence. They do not become native
+Herdr Agents rows. Core 0.1.23 can still report `reported=false` and
+`status=null`. Keep #16 open. The director verifies the final result and
+timing independently. A live ACP worker is not proof that the assignment is
+working or done until that observation.

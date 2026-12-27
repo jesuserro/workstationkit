@@ -2,7 +2,7 @@
 
 Run this tunnel on the personal HOME Windows x64 host under your normal Windows
 account. It uses its own OpenAI tunnel, ChatGPT app, credential store and
-loopback health address (`127.0.0.1:49188`). Desktop Commander has the same
+loopback health address (`127.0.0.1:19188`). Desktop Commander has the same
 rights as that Windows account. Give app access only to people who may run
 commands as that account. The runtime key is excluded from Desktop Commander's
 environment. DPAPI protects the stored key for the current Windows user, who
@@ -114,11 +114,12 @@ a fixture read and a native subprocess environment check.
    this task. Microsoft documents StartWhenAvailable catch-up for time-based
    tasks. [Task Scheduler documentation](https://learn.microsoft.com/en-us/windows/win32/taskschd/tasksettings-startwhenavailable).
 
-   Wait for readiness and confirm a successful control-plane poll.
+   Check health, wait for readiness and confirm a successful control-plane poll.
 
    ```powershell
-   Invoke-RestMethod 'http://127.0.0.1:49188/readyz'
-   & (Join-Path $release 'tunnel-client.exe') health --port 49188 --require-control-plane-poll
+   Invoke-RestMethod 'http://127.0.0.1:19188/healthz'
+   Invoke-RestMethod 'http://127.0.0.1:19188/readyz'
+   & (Join-Path $release 'tunnel-client.exe') health --port 19188 --require-control-plane-poll
    if ($LASTEXITCODE -ne 0) { throw 'Windows tunnel health check failed' }
    ```
 
@@ -139,18 +140,26 @@ staging the new release and running the local smokes. Save the previous release
 path and exported task XML locally so its exact settings can be restored.
 Keep the XML private because it can contain account names and local paths.
 
+For the v1.5.8 port migration, run the installer and smoke in section 1.
+The Windows pin changes the release ID. Keep the previous release and check
+the staged address before switching. WSL stays on `127.0.0.1:49187`.
+
 ```powershell
 $task = 'WorkstationKit HOME MCP Tunnel Windows'
 $state = Join-Path $env:LOCALAPPDATA 'WorkstationKit\HomeMcpTunnelWindows'
 $previousRelease = (Get-ScheduledTask -TaskName $task -TaskPath '\').Actions.WorkingDirectory
+$previousAddr = (Get-Content -Raw -LiteralPath (Join-Path $previousRelease 'runtime.json') | ConvertFrom-Json).healthListenAddr
+$candidateAddr = (Get-Content -Raw -LiteralPath (Join-Path $release 'runtime.json') | ConvertFrom-Json).healthListenAddr
+if ($candidateAddr -ne '127.0.0.1:19188') { throw 'Unexpected Windows health address' }
 $taskBackup = Join-Path $state 'previous-task.xml'
 Export-ScheduledTask -TaskName $task -TaskPath '\' | Set-Content -LiteralPath $taskBackup
 ```
 
 From the independent Windows session, stop the old task with
-`Stop-ScheduledTask -TaskName $task` and confirm port 49188 has stopped
-responding. Register and start the new release. Check the exported task for
-`LogonTrigger/Delay = PT1M`, `Settings/StartWhenAvailable = true`, the expected
+`Stop-ScheduledTask -TaskName $task` and confirm `http://$previousAddr/readyz`
+has stopped responding. Register and start the new release as in section 2.
+Check the exported task for `LogonTrigger/Delay = PT1M`,
+`Settings/StartWhenAvailable = true`, the expected
 interactive user and run level, and the stable PowerShell 7 action.
 Verify readiness and the control-plane poll from Windows, then reconnect
 through the Windows connector and run a remote command. Desktop Commander
@@ -160,7 +169,7 @@ The scheduled PowerShell console may remain visible and stream tunnel INFO.
 Minimize it using the window's minimize control. Closing the window can stop
 the tunnel and interrupt remote access. Use the existing console and
 Task Scheduler history for diagnostics. The tunnel admin UI is available
-locally at `http://127.0.0.1:49188/ui`. Keep its details and log excerpts private.
+locally at `http://127.0.0.1:19188/ui`. Keep its details and log excerpts private.
 
 To roll back, stop the candidate and confirm health is down. Restore the
 saved task definition or register and start the previous release. Run the
@@ -174,12 +183,35 @@ Register-ScheduledTask -TaskName $task -TaskPath '\' -Xml (Get-Content -Raw -Lit
 Rollback requires a working executable for the previous release and its
 recorded Node path. If the saved task points at a removed Store package,
 repair its action after restoring the definition. Then run
-`Start-ScheduledTask -TaskName $task -TaskPath '\'` and verify health.
+`Start-ScheduledTask -TaskName $task -TaskPath '\'` and verify health using
+the previous release's recorded address and port in the section 2 checks.
+If that port is still excluded, the previous release will fail to bind.
 
 To remove persistence, stop the Windows task and use
 `Unregister-ScheduledTask -TaskName $task -Confirm`. Use the same provisioning
 prompts to rotate the key, then restart the task and verify health before
 revoking the previous key.
+
+### Diagnose a Windows health bind failure
+
+If the task returns to `Ready` with exit code 1, check the foreground launcher
+as in section 2. A `WSAEACCES` bind error can indicate an excluded TCP port.
+On the affected host, the range 49152–49251 covered the former health port (49188).
+Exclusions can change. With the tunnel stopped, check the current ranges and
+try an exclusive bind as the task user. The probe releases the socket
+immediately and only confirms availability at that moment.
+
+```powershell
+netsh interface ipv4 show excludedportrange protocol=tcp
+$listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 19188)
+try {
+    $listener.ExclusiveAddressUse = $true
+    $listener.Start()
+    'Loopback bind succeeded'
+} finally {
+    $listener.Stop()
+}
+```
 
 ### Recover a task after a Store update
 

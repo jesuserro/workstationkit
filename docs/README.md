@@ -12,6 +12,7 @@
 - [Home MCP tunnel runbook](runbooks/home-mcp-tunnel.md)
 - [HOME Desktop Commander Windows runbook](runbooks/home-mcp-tunnel-windows.md)
 - [Windows GitHub CLI shadow](runbooks/windows-gh-shadow.md)
+- [WSL to Windows artifact stage](runbooks/wsl-windows-artifact-stage.md)
 - [Azure tooling](runbooks/azure-tooling.md)
 - [Operations](OPERATIONS_CHEATSHEET.md)
 - [Neon CLI and MCP](NEON.md)

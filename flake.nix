@@ -143,7 +143,8 @@
           astralPackages.uv
           yamllint
           zsh
-          pkgs."osv-scanner"
+          # Same official osv-scanner derivation as the Home Manager profiles.
+          (pkgs.callPackage ./nix/pkgs/osv-scanner.nix { })
         ];
       };
     };

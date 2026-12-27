@@ -21,7 +21,9 @@ let
   src = runCommand "cloudflare-cli-${version}-src" { } ''
     mkdir -p "$out"
     tar -xzf ${tarball} -C "$out" --strip-components=1
-    # Published dist is prebuilt; retain upstream runtime metadata/dependencies.
+    # Published dist is prebuilt; retain upstream runtime metadata/dependencies,
+    # except security override (#66): miniflare ws 8.21.0 -> 8.23.1 (upstream
+    # miniflare's own later pin).
     cp ${./cloudflare-cli/package.json} "$out/package.json"
     cp ${./cloudflare-cli/package-lock.json} "$out/package-lock.json"
   '';
@@ -31,7 +33,7 @@ buildNpmPackage {
   pname = "cloudflare-cli"; # npm cf; unrelated to cloudflared and Wrangler.
   inherit version src;
   nodejs = nodejs_24;
-  npmDepsHash = "sha256-eMzNMr6mSmzX2Th6rdj429issZj6CLlTVC5p4N8Ouoc=";
+  npmDepsHash = "sha256-kRfKnCohffBdbueQwINVHqXCuzgoUEOiPCDhw6gkXzY=";
   dontNpmBuild = true;
   npmRebuildFlags = [ "--ignore-scripts" ];
   npmPackFlags = [ "--ignore-scripts" ];

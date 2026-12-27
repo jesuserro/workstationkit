@@ -7,9 +7,12 @@ orchestration protocol. Do not edit the upstream checkout from this repository.
 
 ## Single pin and minimum version
 
-- The only executable pin authority is `scripts/lib/devxkit_delegator.sh`
-  (`DEVXKIT_CUTOVER_COMMIT`, minimum `DEVXKIT_CUTOVER_VERSION`). Tests read the pin from the
-  helper; there is no second pin file or installer.
+- The only executable pin authority is `scripts/lib/devxkit_delegator.sh`. It holds two
+  distinct values; tests read them from the helper and there is no second pin file or installer:
+  - **Recommended install pin** (`DEVXKIT_CUTOVER_COMMIT`): the exact commit the delegator prints
+    for the single `uv tool` owner. It is advice for (re)installation, never enforced.
+  - **Minimum accepted version** (`DEVXKIT_CUTOVER_VERSION`): the compatibility floor the gate
+    enforces for the basic wrappers. Updating the recommended pin does not raise it.
 - The gate requires `devxkit --version` to print `devxkit MAJOR.MINOR.PATCH` with a stable
   version at or above the minimum. Missing, older, malformed, pre-release or failing responses
   are refused (exit 3 for agent wrappers, 1 for the GitNexus diagnostics); after delegation,
@@ -27,10 +30,15 @@ orchestration protocol. Do not edit the upstream checkout from this repository.
   switches the same `uv tool` owner. Apply `devxkit skills install` only after a conflict-free
   preview.
 
-The active baseline is DevXKit **v1.1.0** at release commit
-`d46edb087a25cc73ced3ac9755b860274c4a6239` (tag `v1.1.0`, linear descendant of v1.0.1).
-The previous v1.0.1 baseline (`da65ccd6128baaa08f919898e77c8819141f2515`) and the
-v0.9.15 launch baseline remain historical rollout context, not accepted executable minimums.
+| Value | Current | Meaning |
+| --- | --- | --- |
+| Recommended install pin | `d7f195ca408ae7c7fb9a84cb151db71642c49291` | DevXKit PR #104 merge commit for v1.22.14. [Main sentinel run 52081599063](https://github.com/jesuserro/devxkit/actions/runs/52081599063) passed. |
+| Minimum accepted version | `1.1.0` | Legacy compatibility floor for `agent-status`/`agent-tail` and the GitNexus diagnostics; other machines are not required to go above it. |
+
+The v1.1.0 release commit `d46edb087a25cc73ced3ac9755b860274c4a6239` (tag `v1.1.0`) was the
+previous install pin and still defines the minimum. The v1.0.1 baseline
+(`da65ccd6128baaa08f919898e77c8819141f2515`) and the v0.9.15 launch baseline remain historical
+rollout context, not accepted executable minimums.
 
 ## Active surfaces
 
@@ -59,6 +67,65 @@ make agent-runtime-health
 ```
 
 A stale GitNexus index is not permission to refresh it: refresh is an explicit human action.
+
+## Public inventory
+
+`config/devxkit/repos.toml` declares exactly four public repositories, each on `main` with
+upstream `refs/remotes/origin/main`: `workstationkit` (`~/workstationkit`), `devxkit`
+(`~/devxkit`), `obsigen` (`~/proyectos/obsigen`) and `sacra73` (`~/proyectos/sacra73`).
+`tests/python/test_devxkit_consumer_inventory.py` pins that exact set. Because Home Manager
+never overwrites an existing local file, a machine that already has one adds new public entries
+by hand (or the operator moves it aside before a reviewed activation); never commit private
+paths to make the two match.
+
+### Private local inventory
+
+Keep a complete user-owned TOML file outside Git and the Home Manager
+target. Start from the public template and add local entries there. Keep
+the file private and review public updates separately. DevXKit selects one
+inventory, with `--inventory` taking precedence over `DEVXKIT_REPOS_FILE`
+and the default `~/.config/devxkit/repos.toml`.
+
+```bash
+devxkit gitnexus status --all --inventory "$HOME/.config/devxkit/private.toml"
+DEVXKIT_REPOS_FILE="$HOME/.config/devxkit/private.toml" devxkit gitnexus status --all
+```
+
+Use either form to check the selected inventory after activation. Keep
+private paths and status output local. See [client checks and CLI fallback](../GITNEXUS_OPERATIONAL_POLICY.md#code-intelligence-by-client).
+
+## Authorized GitNexus refresh after a canonical main sync
+
+Operator procedure, run only with explicit human authorization for the named repositories:
+
+1. Fast-forward the canonical primary checkout to the merged `origin/main` (clean, on `main`,
+   HEAD equal to the local `refs/remotes/origin/main`). Do not fetch or switch on its behalf.
+2. Preview: `devxkit gitnexus refresh --repo <name> --dry-run` (repeat `--repo` as needed).
+3. Only after reviewing the preview: `devxkit gitnexus refresh --repo <name>`. Accept the
+   result only when DevXKit reports `REFRESHED` (or already fresh) for the exact main commit;
+   any refusal or failure stays a failure.
+
+No watcher, timer, hook or agent refreshes indexes without that approval. A linked worktree
+uses the canonical index only as baseline context after verifying the shared Git common
+directory and matching the full indexed commit to the assigned base. A
+temporary `--inventory <file>` may scope a one-off refresh without touching the local inventory.
+
+## DevXKit workflows
+
+Run `devxkit skills list` to discover available procedures and
+`devxkit skills show devxkit-gitnexus-recovery` for MCP diagnostics.
+Check the current client separately for loaded skills and tools.
+
+Follow the [DevXKit v1.22.14 skills](https://github.com/jesuserro/devxkit/tree/v1.22.14)
+for local Playwright selection (exact `command_prefix` and `import_path` for CJS or ESM),
+linked worktree GitNexus checks and the native HEC exact receipt wait with a durable
+checkpoint and scheduled fallback.
+
+## Event receipts
+
+To wait for a processed ready/blocked receipt instead of polling by hand, use DevXKit's bounded
+ledger (`devxkit event status`, `devxkit event wait-receipt`). Flags, sentinel checks and
+semantics are owned and documented by DevXKit; see `devxkit event --help`.
 
 ## Native implementation placement on personal WSK profiles
 

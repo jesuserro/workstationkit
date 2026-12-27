@@ -490,6 +490,13 @@ def test_windows_inventory_powershell_msix_preferred_and_registry_fallback_prese
         assert f"'{tool}' @('--version') -ReportMissing" in script
 
 
+def _dc_release(tmp_path, version):
+    """Installer identity: DC version plus the exact npm lock digest prefix."""
+    import hashlib
+    digest = hashlib.sha256((tmp_path / "package-lock.json").read_bytes()).hexdigest()[:16]
+    return f"desktop-commander-{version}-lock-{digest}"
+
+
 def _home_tunnel_fixture(tmp_path):
     """Create pinned release fixtures; no service, network, or secrets."""
     import json
@@ -499,8 +506,9 @@ def _home_tunnel_fixture(tmp_path):
     }
     pins_path = tmp_path / "pins.json"
     pins_path.write_text(json.dumps(pins), encoding="utf-8")
+    (tmp_path / "package-lock.json").write_text('{"lockfileVersion": 3}\n', encoding="utf-8")
     releases = tmp_path / "releases"
-    pkg = releases / "desktop-commander-0.3.3/node_modules/@wonderwhy-er/desktop-commander/package.json"
+    pkg = releases / f"{_dc_release(tmp_path, '0.3.3')}/node_modules/@wonderwhy-er/desktop-commander/package.json"
     pkg.parent.mkdir(parents=True)
     pkg.write_text(json.dumps({"version": "0.3.3"}), encoding="utf-8")
     entry = pkg.with_name("dist") / "index.js"
@@ -600,7 +608,7 @@ def test_home_dc_candidate_is_distinct_from_verified_live_release(tmp_path):
     data = json.loads(pins.read_text())
     data["desktopCommander"]["version"] = "0.3.4"
     pins.write_text(json.dumps(data))
-    candidate = releases / "desktop-commander-0.3.4/node_modules/@wonderwhy-er/desktop-commander"
+    candidate = releases / f"{_dc_release(tmp_path, '0.3.4')}/node_modules/@wonderwhy-er/desktop-commander"
     (candidate / "dist").mkdir(parents=True)
     (candidate / "package.json").write_text(json.dumps({"version": "0.3.4"}))
     (candidate / "dist/index.js").write_text("// candidate fixture")
@@ -618,3 +626,34 @@ def test_home_dc_candidate_is_distinct_from_verified_live_release(tmp_path):
     live_entry.unlink()
     row = versions_inventory.home_tunnel_runtime_inventory(ReadOnly(), pins_path=pins, releases_dir=releases)[0]
     assert row["active_version"] == "" and row["active_status"] == "unknown"
+
+
+def test_home_dc_same_version_old_release_is_reported_stale_not_current(tmp_path):
+    import json
+
+    pins, releases, current_entry, executable = _home_tunnel_fixture(tmp_path)
+    # Pre-identity install of the same version: version-only directory, still live.
+    legacy = releases / "desktop-commander-0.3.3/node_modules/@wonderwhy-er/desktop-commander"
+    (legacy / "dist").mkdir(parents=True)
+    (legacy / "package.json").write_text(json.dumps({"version": "0.3.3"}))
+    (legacy / "dist/index.js").write_text("// legacy fixture")
+
+    class Live:
+        def __init__(self, entry):
+            self.entry = entry
+
+        def run(self, args, timeout):
+            if args == (str(executable), "--version"):
+                return versions_inventory.CommandResult(args, 0, "0.0.21+" + "a" * 40 + " (fixture)")
+            return versions_inventory.CommandResult(
+                args, 0, f"ActiveState=active\nExecStart={self.entry} {executable}")
+
+    row = versions_inventory.home_tunnel_runtime_inventory(
+        Live(legacy / "dist/index.js"), pins_path=pins, releases_dir=releases)[0]
+    assert (row["status"], row["active_version"], row["active_release"], row["active_status"]) == (
+        "unknown", "0.3.3", "desktop-commander-0.3.3", "stale")
+    row = versions_inventory.home_tunnel_runtime_inventory(
+        Live(current_entry), pins_path=pins, releases_dir=releases)[0]
+    assert (row["status"], row["active_release"], row["active_status"]) == (
+        "ok", _dc_release(tmp_path, "0.3.3"), "ok")
+    assert legacy.is_dir()

@@ -175,7 +175,16 @@ def test_gate_execs_exact_argv_output_and_exit_codes(tmp_path: Path) -> None:
 
 def test_gate_accepts_the_exact_cutover_and_newer_versions(tmp_path: Path) -> None:
     for index, version_line in enumerate(
-        (f"devxkit {CUTOVER_VERSION}", "devxkit 1.1.1", "devxkit 1.2.0", "devxkit 1.10.0", "devxkit 2.0.0")
+        (
+            f"devxkit {CUTOVER_VERSION}",
+            "devxkit 1.1.1",
+            "devxkit 1.2.0",
+            "devxkit 1.10.0",
+            "devxkit 1.22.1",
+            "devxkit 1.22.2",
+            "devxkit 1.22.14",
+            "devxkit 2.0.0",
+        )
     ):
         bin_dir = tmp_path / f"bin-accepted-{index}"
         _write_fake_devxkit(bin_dir, version_line=version_line)
@@ -200,6 +209,18 @@ def test_gate_pins_the_cutover_and_stays_read_only() -> None:
     assert "unset DEVXKIT_DOTFILES_ROOT" in code
     for forbidden in ("refresh", "analyze", "agent_"):
         assert forbidden not in code
+
+
+def test_runbook_names_the_install_pin_separately_from_the_minimum() -> None:
+    runbook = (ROOT / "docs" / "runbooks" / "devxkit-consumer.md").read_text(encoding="utf-8")
+    pin_row = next(
+        line for line in runbook.splitlines() if line.startswith("| Recommended install pin |")
+    )
+    min_row = next(
+        line for line in runbook.splitlines() if line.startswith("| Minimum accepted version |")
+    )
+    assert f"`{CUTOVER_COMMIT}`" in pin_row
+    assert f"`{CUTOVER_VERSION}`" in min_row
 
 
 def test_agent_wrappers_delegate_in_both_profiles() -> None:

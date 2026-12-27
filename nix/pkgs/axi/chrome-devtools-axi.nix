@@ -19,5 +19,5 @@ import ./mk-npm-cli.nix {
   pname = "chrome-devtools-axi";
   version = "0.1.38";
   hash = "sha256-F86i+vN0l4XTtDFXh/tOnuat7TYP8eu7yqP2SPGwGJ8=";
-  npmDepsHash = "sha256-PWoSRlsxhonJ8NoucmifJXLnXYMa8KwxWPEDSX/ezmU=";
+  npmDepsHash = "sha256-tQIxqubnTEoy7MNjndMuTVQ0Z2MkQL1MVrEyAfy7AKU=";
 }
