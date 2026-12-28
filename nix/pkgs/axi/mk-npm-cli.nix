@@ -9,6 +9,9 @@
   version,
   hash,
   npmDepsHash,
+  # Opt-in: also overlay a vendored runtime-only package.json (upstream minus
+  # scripts/devDependencies) so npm ci accepts a runtime-only vendored lock.
+  vendoredPackageJson ? false,
   meta ? { },
 }:
 
@@ -22,11 +25,16 @@ let
   };
   # fetchNpmDeps requires package-lock.json inside src; npm registry tarballs
   # omit it, so compose a fixed source with the vendored lock.
-  src = runCommand "${pname}-${version}-src" { } ''
-    mkdir -p "$out"
-    tar -xzf ${tarball} -C "$out" --strip-components=1
-    cp ${./${pname}/package-lock.json} "$out/package-lock.json"
-  '';
+  src = runCommand "${pname}-${version}-src" { } (
+    ''
+      mkdir -p "$out"
+      tar -xzf ${tarball} -C "$out" --strip-components=1
+      cp ${./${pname}/package-lock.json} "$out/package-lock.json"
+    ''
+    + lib.optionalString vendoredPackageJson ''
+      cp ${./${pname}/package.json} "$out/package.json"
+    ''
+  );
 in
 buildNpmPackage {
   inherit

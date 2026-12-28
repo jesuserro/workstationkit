@@ -17,7 +17,9 @@ import ./mk-npm-cli.nix {
     runCommand
     ;
   pname = "quota-axi";
-  version = "0.1.67";
-  hash = "sha256-JE1Lt46FPJOIz4cFI+iqpCAXLi1eIUoz7g/62S236JU=";
-  npmDepsHash = "sha256-F53SF4UcTKHv5WrJnzVWlNShvRdiaBem23O2kEBqMk8=";
+  version = "0.1.76";
+  hash = "sha256-Uc6AHzueABhUt6SSiHdYW/MqOwCw+AIGqtLNtWFVAss=";
+  npmDepsHash = "sha256-JQ5oENIm+8jVsyXMu60mXl5oigjSdZPxNs46XZqPZGo=";
+  # Runtime-only lock: dist/ ships prebuilt, so dev tooling is not vendored.
+  vendoredPackageJson = true;
 }

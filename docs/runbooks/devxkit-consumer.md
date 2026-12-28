@@ -32,7 +32,7 @@ orchestration protocol. Do not edit the upstream checkout from this repository.
 
 | Value | Current | Meaning |
 | --- | --- | --- |
-| Recommended install pin | `a303d7eca536eb4d54a02e76391935bc6e55f5d4` | Exact DevXKit PR #100 merge commit, verified against the v1.22.11 release tag and the main sentinel. |
+| Recommended install pin | `c0272e86d11e2d7020176f566c29ec53ded5f9c5` | DevXKit PR #106 merge commit for v1.22.15. [Main sentinel run 52130743740](https://github.com/jesuserro/devxkit/actions/runs/52130743740) passed. |
 | Minimum accepted version | `1.1.0` | Legacy compatibility floor for `agent-status`/`agent-tail` and the GitNexus diagnostics; other machines are not required to go above it. |
 
 The v1.1.0 release commit `d46edb087a25cc73ced3ac9755b860274c4a6239` (tag `v1.1.0`) was the
@@ -78,6 +78,22 @@ never overwrites an existing local file, a machine that already has one adds new
 by hand (or the operator moves it aside before a reviewed activation); never commit private
 paths to make the two match.
 
+### Private local inventory
+
+Keep a complete user-owned TOML file outside Git and the Home Manager
+target. Start from the public template and add local entries there. Keep
+the file private and review public updates separately. DevXKit selects one
+inventory, with `--inventory` taking precedence over `DEVXKIT_REPOS_FILE`
+and the default `~/.config/devxkit/repos.toml`.
+
+```bash
+devxkit gitnexus status --all --inventory "$HOME/.config/devxkit/private.toml"
+DEVXKIT_REPOS_FILE="$HOME/.config/devxkit/private.toml" devxkit gitnexus status --all
+```
+
+Use either form to check the selected inventory after activation. Keep
+private paths and status output local. See [client checks and CLI fallback](../GITNEXUS_OPERATIONAL_POLICY.md#code-intelligence-by-client).
+
 ## Authorized GitNexus refresh after a canonical main sync
 
 Operator procedure, run only with explicit human authorization for the named repositories:
@@ -94,9 +110,13 @@ uses the canonical index only as baseline context after verifying the shared Git
 directory and matching the full indexed commit to the assigned base. A
 temporary `--inventory <file>` may scope a one-off refresh without touching the local inventory.
 
-## DevXKit v1.22.11 workflows
+## DevXKit workflows
 
-Follow the [DevXKit v1.22.11 skills](https://github.com/jesuserro/devxkit/tree/v1.22.11)
+Run `devxkit skills list` to discover available procedures and
+`devxkit skills show devxkit-gitnexus-recovery` for MCP diagnostics.
+Check the current client separately for loaded skills and tools.
+
+Follow the [DevXKit v1.22.15 skills](https://github.com/jesuserro/devxkit/tree/v1.22.15)
 for local Playwright selection (exact `command_prefix` and `import_path` for CJS or ESM),
 linked worktree GitNexus checks and the native HEC exact receipt wait with a durable
 checkpoint and scheduled fallback.

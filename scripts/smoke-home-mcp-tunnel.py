@@ -172,7 +172,7 @@ def smoke(node: str, data_home: Path, hold: float = 0) -> dict:
                 mcp_url = json.loads(connection.read_text())["mcp_url"]
                 health_url = health.read_text().strip()
                 ready = _http(f"{health_url}/readyz")[0]
-                ui = _http(f"{health_url}/ui")[0]
+                live = _http(f"{health_url}/healthz")[0]
                 init = rpc(
                     mcp_url,
                     1,
@@ -214,7 +214,7 @@ def smoke(node: str, data_home: Path, hold: float = 0) -> dict:
             raise RuntimeError("tunnel-client log contains the sentinel key")
     return {
         "readyz": ready,
-        "ui": ui,
+        "healthz": live,
         "server": init["serverInfo"],
         "tools": len(tools),
         "start_process_env_scrubbed": True,

@@ -1,15 +1,15 @@
 {
   "desktopCommander": {
     "package": "@wonderwhy-er/desktop-commander",
-    "version": "0.3.5",
-    "integrity": "sha512-9j8hBs2RiOoADayN9WjfV9xRJl+CW0O/A4jTLxak+16+B8bKcNeyoMZ9GZxVDBR0Bytbvg2LWe727AOQExVzBw=="
+    "version": "0.3.9",
+    "integrity": "sha512-RUqiCRTXCxCfdnku7PxanAdVNkc5qrl+zL0hdIZmoP2jCZNBBomLI3e4mzEWZeQkeFFR+uauFbPSJFJ8FNqSaw=="
   },
   "tunnelClient": {
     "repository": "openai/tunnel-client",
-    "version": "0.0.22",
-    "gitSha": "a6b1820911559da47f763c0b5e3651eb63702288",
-    "asset": "tunnel-client-v0.0.22-linux-amd64.zip",
-    "sha256": "6705617905a007c3985e97833d809d451777ad6288d64d5fcbc08295db644f60"
+    "version": "0.0.23",
+    "gitSha": "72a71696e39463b60e1b9a9eb87fe98d75c3aec1",
+    "asset": "tunnel-client-v0.0.23-linux-amd64.zip",
+    "sha256": "efec9415c4a565f569d93cb535782428bf53d0ec9566afbb80a352e8525c192f"
   },
   "healthListenAddr": "127.0.0.1:49187"
 }

@@ -25,9 +25,43 @@ suite and governance steps must have succeeded.
 
 The sentinel reuses a full Nix build only when the linked Nix job records a
 successful locked-profile build. A successful PR job that only classified
-paths leaves the main Nix build enabled. The sentinel uses the event payload,
+paths leaves the main Nix build enabled, except for the narrow docs-only
+case below. The sentinel uses the event payload,
 local Git and a read-only GitHub token restricted to contents, Actions and
 pull requests. It uses no artifacts, local receipts or PR-provided API URLs.
+
+### Docs-only Nix not applicable
+
+After every check above passes, the sentinel may set a separate
+`nix_docs_not_applicable=true` output. This output is not `reuse_nix`. No
+Nix build ran, and the sentinel does not claim that one passed. It requires all
+of the following:
+
+- The PR Nix job's path detection step succeeded.
+- Its single `Validate locked flake and both HM profiles` step is reported
+  as `skipped`. A missing, failed, cancelled or duplicate step does not qualify.
+- A bounded, NUL-delimited
+  `git diff --raw --no-renames --no-abbrev -z <before> <merge>` of the actual
+  integrated change lists 1 to 64 entries. Every entry is an in-place
+  modification (`M`) of an existing regular, non-executable file, with mode
+  `100644` on both sides and different blobs.
+- Every path is `docs/GIT_WORKFLOW.md` or a `docs/runbooks/<name>.md` file,
+  with no subdirectory and a conservative character set.
+
+Any add, delete, rename, type or mode change, symlink, submodule, other path
+or empty, oversized, undecodable or unavailable diff keeps main
+`nix-validate` enabled. PR titles, bodies and labels play no part.
+`validate` routing ignores this output.
+
+The allowlist is deliberately narrower than `docs/`. Nix copies the whole
+source tree into the store (`sourceRoot = ../../.` in the Home MCP tunnel
+module), so documentation bytes exist in a profile closure as opaque content.
+No Nix expression reads, imports or executes a docs path. The copied tree is
+used only to run `scripts/install-home-mcp-tunnel.sh`, which reads
+`config/home-mcp-tunnel/`. `test_nix_does_not_read_docs_only_allowlist`
+guards that property. An in-place Markdown edit therefore changes only a
+store hash and cannot change evaluation or build success. Widen the
+allowlist only through a reviewed change to the verifier.
 
 Direct pushes, forced updates, squashes, rebases, fork integrations,
 workflow or verifier changes, stale checks, ambiguous or unavailable API

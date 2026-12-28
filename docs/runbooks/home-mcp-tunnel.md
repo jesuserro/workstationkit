@@ -19,8 +19,9 @@ ChatGPT (personal workspace) ─► OpenAI tunnel service ◄─ outbound poll �
 
 The tunnel has no inbound port. tunnel-client polls OpenAI outbound and
 supervises the DC stdio child itself (restart on child failure). systemd
-supervises tunnel-client. Local health and admin UI listen only on loopback:
-`http://127.0.0.1:49187/readyz` and `http://127.0.0.1:49187/ui`.
+supervises tunnel-client. Check readiness at `http://127.0.0.1:49187/readyz`.
+Use a literal loopback address or `localhost` for `/health` and its subpaths.
+The dashboard and admin APIs are disabled by default.
 
 ## Ownership
 
@@ -63,7 +64,7 @@ personal ChatGPT workspace as having a shell on <home-host>.
 
 ```bash
 scripts/install-home-mcp-tunnel.sh          # idempotent; prints two READY paths
-python3 -I scripts/smoke-home-mcp-tunnel.py # PASS: readyz/ui 200, pinned DC, 25 tools, env scrubbed, 4 parallel calls
+python3 -I scripts/smoke-home-mcp-tunnel.py # PASS: readyz/healthz 200, pinned DC, 25 tools, env scrubbed, 4 parallel calls
 ```
 
 The installer pins DC with `npm ci --ignore-scripts`. The skipped upstream
@@ -164,8 +165,18 @@ organization or workspace.
    required because pure evaluation intentionally sees only the public
    placeholder:
 
+   A non-login WSL shell opened from Windows can omit Nix from PATH.
+   In the independent shell, set PATH and check the tools before building.
+   Stop if any check fails.
+
    ```bash
-   make home-build NIX_HOME_PROFILE=jesus@home-wsl
+   export PATH="$HOME/.nix-profile/bin:/nix/var/nix/profiles/default/bin:$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"
+   for tool in nix make python3 node npm curl unzip sha256sum cmp jq systemctl; do
+     command -v "$tool" || exit 1
+   done
+   nix --version || exit 1
+   systemctl --user show home-mcp-tunnel.service -p ActiveState || exit 1
+   make home-build NIX_HOME_PROFILE=jesus@home-wsl || exit 1
    ./result/activate
    ```
 
@@ -197,7 +208,7 @@ organization or workspace.
      | grep -cFf <(sed -n 's/^CONTROL_PLANE_API_KEY=//p' ~/.config/home-mcp-tunnel/runtime.env)
    ```
 
-   Admin UI: <http://127.0.0.1:49187/ui>. Info-level logs contain the tunnel
+   Info-level logs contain the tunnel
    ID and request IDs only. Never enable `--log.http-raw-unsafe`.
    Stdio tunnels support exactly one client per tunnel ID. Never run a manual
    `tunnel-client run` with this ID while the unit is active.
