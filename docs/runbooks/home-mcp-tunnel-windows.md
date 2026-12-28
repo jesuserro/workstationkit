@@ -31,7 +31,7 @@ $release = & .\scripts\install-home-mcp-tunnel-windows.ps1
 
 The installer reuses the shared Desktop Commander pin and npm lock with
 `npm ci --ignore-scripts`. It verifies the official Windows amd64 ZIP against
-the [published release SHA-256](https://github.com/openai/tunnel-client/releases/expanded_assets/v0.0.21)
+the [published release SHA-256](https://github.com/openai/tunnel-client/releases/expanded_assets/v0.0.23)
 recorded in `config/windows/home-mcp-tunnel/pins.json`, and checks the executable
 version and commit before publishing the local release. The Windows client pin
 can be updated independently of the Linux client. Unchanged inputs reuse
@@ -168,8 +168,10 @@ defaults to Windows PowerShell 5.1.
 The scheduled PowerShell console may remain visible and stream tunnel INFO.
 Minimize it using the window's minimize control. Closing the window can stop
 the tunnel and interrupt remote access. Use the existing console and
-Task Scheduler history for diagnostics. The tunnel admin UI is available
-locally at `http://127.0.0.1:19188/ui`. Keep its details and log excerpts private.
+Task Scheduler history for diagnostics. The dashboard and admin APIs are
+disabled by default. Use `http://127.0.0.1:19188/readyz` for readiness and
+a literal loopback address or `localhost` for `/health` and its subpaths.
+Keep log excerpts private.
 
 To roll back, stop the candidate and confirm health is down. Restore the
 saved task definition or register and start the previous release. Run the

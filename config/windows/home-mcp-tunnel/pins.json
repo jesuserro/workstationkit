@@ -1,7 +1,7 @@
 {
-  "version": "0.0.21",
-  "gitSha": "714f2d67844b660af25754f1d19b0360b346b13b",
-  "asset": "tunnel-client-v0.0.21-windows-amd64.zip",
-  "sha256": "2faf80ae62b58485fcef534cd3f78cd8b82e71cb04d14c2a5c73dbb4eb6c575a",
+  "version": "0.0.23",
+  "gitSha": "72a71696e39463b60e1b9a9eb87fe98d75c3aec1",
+  "asset": "tunnel-client-v0.0.23-windows-amd64.zip",
+  "sha256": "9a6916c05318ec1eca4caeb2b1706e6f888560476633784aa93b887519bc5e36",
   "healthListenAddr": "127.0.0.1:19188"
 }
