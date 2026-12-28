@@ -17,6 +17,7 @@ let
         pkgs.curl
         pkgs.unzip
         pkgs.coreutils
+        pkgs.diffutils
         pkgs.gawk
       ]
     }:$PATH"
@@ -24,7 +25,11 @@ let
     exec ${pkgs.bash}/bin/bash "${sourceRoot}/scripts/install-home-mcp-tunnel.sh"
   '';
   releases = "${config.xdg.dataHome}/home-mcp-tunnel/releases";
-  entrypoint = "${releases}/desktop-commander-${pins.desktopCommander.version}/node_modules/@wonderwhy-er/desktop-commander/dist/index.js";
+  # Same immutable identity as the installer: version plus npm lock digest.
+  dcLockId = "lock-${
+    builtins.substring 0 16 (builtins.hashFile "sha256" ../../config/home-mcp-tunnel/package-lock.json)
+  }";
+  entrypoint = "${releases}/desktop-commander-${pins.desktopCommander.version}-${dcLockId}/node_modules/@wonderwhy-er/desktop-commander/dist/index.js";
   tunnelClient = "${releases}/tunnel-client-${pins.tunnelClient.version}/tunnel-client";
   # Private, operator-written 0600 file with CONTROL_PLANE_TUNNEL_ID and
   # CONTROL_PLANE_API_KEY. Never managed, created or read by Home Manager.

@@ -7,6 +7,7 @@ import argparse
 import concurrent.futures
 import dataclasses
 import datetime as dt
+import hashlib
 import json
 import os
 import platform
@@ -1110,10 +1111,12 @@ def home_tunnel_runtime_inventory(
             raise ValueError("invalid pinned version")
         if not re.fullmatch(r"[a-f0-9]{40}", tc_sha):
             raise ValueError("invalid tunnel-client pin")
+        # Installer identity: DC version plus the exact npm lock digest.
+        dc_lock_id = hashlib.sha256((pins_path.parent / "package-lock.json").read_bytes()).hexdigest()[:16]
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return [row(name, note=f"Pins unavailable or invalid ({type(exc).__name__}); not verified.") for name in names]
 
-    dc_dir = releases_dir / f"desktop-commander-{dc_version}"
+    dc_dir = releases_dir / f"desktop-commander-{dc_version}-lock-{dc_lock_id}"
     dc_pkg = dc_dir / "node_modules/@wonderwhy-er/desktop-commander/package.json"
     dc_entry = dc_dir / "node_modules/@wonderwhy-er/desktop-commander/dist/index.js"
     tc_exe = releases_dir / f"tunnel-client-{tc_version}/tunnel-client"
@@ -1154,25 +1157,31 @@ def home_tunnel_runtime_inventory(
 
     dc_running = dc_ok and active and str(dc_entry) in unit_command
     tc_running = tc_ok and active and str(tc_exe) in unit_command
-    active_dc = ""
+    active_dc = active_release = ""
     # Read only the release explicitly referenced by the active unit. The Git
     # candidate may differ; its mere installation is not evidence of activation.
-    matches = re.findall(re.escape(str(releases_dir)) + r"/desktop-commander-([0-9]+\.[0-9]+\.[0-9]+)/node_modules/@wonderwhy-er/desktop-commander/dist/index\.js", unit_command)
+    # Legacy version-only and lock-identified releases are both recognized.
+    matches = re.findall(re.escape(str(releases_dir)) + r"/(desktop-commander-([0-9]+\.[0-9]+\.[0-9]+)(?:-lock-[0-9a-f]{16})?)/node_modules/@wonderwhy-er/desktop-commander/dist/index\.js", unit_command)
     if active and len(set(matches)) == 1:
-        live_version = matches[0]
-        live_dir = releases_dir / f"desktop-commander-{live_version}/node_modules/@wonderwhy-er/desktop-commander"
+        live_release, live_version = matches[0]
+        live_dir = releases_dir / f"{live_release}/node_modules/@wonderwhy-er/desktop-commander"
         try:
             if json.loads((live_dir / "package.json").read_text()).get("version") == live_version and (live_dir / "dist/index.js").is_file():
-                active_dc = live_version
+                active_dc, active_release = live_version, live_release
         except (OSError, ValueError, TypeError):
             pass
+    # Same version but another release identity (legacy version-only directory
+    # or a different lock) is live: report it, never as the current release.
+    active_status = "unknown"
+    if active_dc:
+        active_status = "stale" if active_dc == dc_version and active_release != dc_dir.name else "ok"
     return [
         row(
             "Desktop Commander", observed_dc if dc_ok else "", str(dc_pkg) if dc_ok else "",
             ("Installed package matches pin; active user unit references this release."
              if dc_running else "Pinned release or active user unit not verified; not claiming active."),
             verified=dc_running,
-        ) | {"active_version": active_dc, "active_status": "ok" if active_dc else "unknown"},
+        ) | {"active_version": active_dc, "active_release": active_release, "active_status": active_status},
         row(
             "OpenAI Tunnel Client", tc_version if tc_ok else "", str(tc_exe) if tc_ok else "",
             ("Version/SHA match pin; active user unit references this release."

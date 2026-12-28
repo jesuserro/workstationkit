@@ -24,10 +24,9 @@ NO EVIDENCE ≠ LOW RISK. No inferir riesgo LOW por falta de evidencia: zero res
 ## Shared agent access (v1.0.72)
 
 The managed manifest declares the same local launcher for Codex, Cursor and
-OpenCode (including Go). Claude Code has no managed GitNexus MCP declaration;
-use the canonical CLI instead of adding a competing unmanaged config.
-ChatGPT Director can execute the same CLI through Desktop Commander. None of
-these routes requires a model call, extra index, service or agent login.
+OpenCode (including Go). Claude Code can use the canonical CLI or the
+[local opt-in](#claude-code-local-opt-in). ChatGPT Director can execute the
+same CLI through Desktop Commander. The CLI works without an agent login.
 
 In an assigned Dotfiles worktree:
 
@@ -54,6 +53,50 @@ that every client session loaded it.
 Use the same sequence in other registered repositories with their actual
 alias/path and symbol file, not the hardcoded Dotfiles example. Prefer
 precise queries, context, impact and changed scope over raw whole-graph dumps.
+
+## Code intelligence by client
+
+Use GitNexus for indexed relationships, Serena for symbols and references,
+and Context7 for library documentation. Check the client in the intended
+checkout. A declaration establishes configuration. A tool listing establishes
+discovery. Verify a read-only call before relying on a server for the task.
+
+- **Codex** — Run `codex mcp list` and check the session's available tools.
+- **Cursor Agent** — Run `cursor-agent mcp list-tools serena` or
+  `cursor-agent mcp list-tools context7`. Both configured routes returned
+  tools with writable offline caches. Check GitNexus separately with
+  `cursor-agent mcp list-tools gitnexus`.
+- **OpenCode 2.4.1** — Run `opencode mcp list --standalone` in an isolated
+  test project. In a fresh profile, `opencode mcp add` wrote the same
+  `mcp.servers` structure as WorkstationKit. `opencode debug config` read
+  it, but the standalone list reported no servers and `GET /api/mcp`
+  returned an empty list. A flat `mcp` map also yielded no servers.
+  Until discovery works, use the [GitNexus CLI](#shared-agent-access-v1072),
+  `rg` for source references and local dependency documentation in the shell.
+  Retest the native layout on a future version before changing the generator.
+  See [OpenCode MCP servers](https://opencode.ai/docs/mcp-servers/).
+
+### Claude Code local opt-in
+
+From the trusted project root, check `claude mcp list` and choose only the
+needed command below. These [local registrations](https://code.claude.com/docs/en/mcp)
+apply to this project for the current user. GitNexus can reach other registered
+indexes. Serena selects the project from the working directory. Context7 sends
+documentation queries to its service. Keep private data out of queries.
+
+```bash
+claude mcp add --scope local --transport stdio gitnexus -- "$HOME/.local/bin/mcp-gitnexus-launcher"
+claude mcp add --scope local --transport stdio serena -- uvx --offline --from serena-agent==1.7.0 \
+  serena start-mcp-server --project-from-cwd --context claude-code
+claude mcp add --scope local --transport stdio context7 -- npx --offline -y @upstash/context7-mcp@4.9.20
+```
+
+Use the installed WSL launchers and existing caches. The Context7 example
+selects the observed cached version for this local registration. Check the
+local version before use. If a package is missing, use the shell fallback.
+Check the selected entry with `claude mcp get NAME` and its connection with
+`claude mcp list`. Undo a registration from the same project with
+`claude mcp remove --scope local NAME`.
 
 ## Per-index busy guard (v1.0.73)
 

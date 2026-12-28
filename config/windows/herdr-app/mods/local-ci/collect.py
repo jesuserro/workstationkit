@@ -57,6 +57,12 @@ MAX_EVENTS_PER_POLL = 5
 STATE_RETENTION = 30 * 86400.0
 MAX_RUNS_PER_WORKTREE = 200
 LOCK_TIMEOUT = 15.0
+# A checkout whose observation timed out is shown as UNKNOWN and retried only after this
+# delay, so one slow checkout does not make every refresh (and the lock) last OBSERVE_TIMEOUT.
+TIMEOUT_RETRY = 60.0
+# The panel waits briefly for a refresh owned by another caller, then shows the last snapshot
+# if it is still within STALE_AFTER (older evidence stays UNKNOWN).
+READER_LOCK_WAIT = 2.0
 
 STATUSES = (
     "IDLE", "RUNNING", "WAITING", "PASS", "FAIL", "CANCELLED", "TIMEOUT",
@@ -751,6 +757,8 @@ class Monitor:
         def work(item):
             key = hashlib.sha256(item["path"].encode()).hexdigest()[:16]
             prior = cache.get(key)
+            if prior and prior.get("reason") == "timeout" and 0 <= now - prior.get("at", 0) < TIMEOUT_RETRY:
+                return key, None, "timeout", prior["at"], None
             known = prior.get("observation") if prior else None
             # Stat before reading: a change that lands during the read is seen on the next refresh.
             before = self.evidence_hint(known, item["evidence_dir"])
@@ -827,7 +835,7 @@ class Monitor:
         if valid and not force and 0 <= now - cached["generated_at"] <= max_age:
             return self._publish(cached, now)
         try:
-            with self.locked():
+            with self.locked(READER_LOCK_WAIT if valid else LOCK_TIMEOUT):
                 fresh = _read_json(self.state_dir / "snapshot.json")
                 if isinstance(fresh, dict) and not force and fresh.get("schema") == SNAPSHOT_SCHEMA \
                         and 0 <= self.clock() - fresh.get("generated_at", 0) <= max_age:
@@ -840,6 +848,14 @@ class Monitor:
                     _atomic_write(self.state_dir / "snapshot.json", _dump(snapshot))
                 return self._publish(snapshot, self.clock())
         except CollectorError as error:
+            waited = self.clock()  # the age that matters is the one after the lock wait
+            if str(error) == "lock_timeout" and valid and 0 <= waited - cached["generated_at"] <= STALE_AFTER:
+                # Another caller owns the refresh. The last snapshot is returned as-is, labelled
+                # cached; the panel shows its age and still turns it UNKNOWN after STALE_AFTER.
+                # Roots passed only in this call are not added until a later refresh.
+                view = self._publish(cached, waited)
+                view["refreshing"] = True
+                return view
             return self.unavailable(str(error), cached if valid else None, now)
 
     def _publish(self, snapshot, now):

@@ -24,3 +24,9 @@ name = "obsigen"
 path = "~/proyectos/obsigen"
 branch = "main"
 upstream = "refs/remotes/origin/main"
+
+[[repos]]
+name = "sacra73"
+path = "~/proyectos/sacra73"
+branch = "main"
+upstream = "refs/remotes/origin/main"
