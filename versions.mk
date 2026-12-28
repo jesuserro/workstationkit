@@ -15,6 +15,12 @@ agents-status:
 neon-readiness:
 	@python3 $(DOTFILES_DIR)/scripts/neon_readiness.py $(if $(filter 1,$(PROBE)),--probe,) $(if $(filter 1,$(RENEW)),--renew,)
 
+# Read-only KeePassXC CLI availability: runs only `keepassxc-cli --version`;
+# never opens a vault (docs/runbooks/local-technical-auth.md).
+.PHONY: keepassxc-status
+keepassxc-status:
+	@python3 $(DOTFILES_DIR)/scripts/keepassxc_status.py
+
 # Shared read-only preflight. Scope/project come from explicit user environment.
 .PHONY: agent-runtime-health
 agent-runtime-health:

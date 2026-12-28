@@ -17,7 +17,9 @@ let
     mkdir -p "$out"
     tar -xzf ${tarball} -C "$out" --strip-components=1
     # Published dist is prebuilt. Omit unpublished development workspace packages
-    # from dependency resolution; runtime dependencies/bin remain upstream's.
+    # from dependency resolution; runtime dependencies/bin remain upstream's,
+    # except security pins (#66): @hono/node-server 2.1.11, diff 5.2.2,
+    # semver 7.8.6, hono override 4.13.28 and in-range lock refreshes.
     cp ${./neon-cli/package.json} "$out/package.json"
     cp ${./neon-cli/package-lock.json} "$out/package-lock.json"
   '';
@@ -25,7 +27,7 @@ in
 buildNpmPackage {
   pname = "neon-cli"; # pkgs.neon is an unrelated WebDAV library.
   inherit version src;
-  npmDepsHash = "sha256-wlxgmUwAPNbzIvjlKlkCuSfezCdXkF7nQG5OpGtOIiU=";
+  npmDepsHash = "sha256-6jnC5ILsal0+MJlM2B+0Cyo0OdN+a+PDVcJ6o2viQwQ=";
   dontNpmBuild = true;
   npmRebuildFlags = [ "--ignore-scripts" ];
   npmPackFlags = [ "--ignore-scripts" ];

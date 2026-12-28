@@ -46,11 +46,24 @@ def test_inventory_is_home_only_unique_and_explicit() -> None:
         assert not path.startswith(("~/proyectos/devxkit", "/mnt/"))  # symlink alias / office
 
 
+def test_inventory_is_the_exact_public_set() -> None:
+    # Public repositories only, in declaration order; private or professional
+    # repositories belong solely in the machine-local inventory.
+    repos = _load()["repos"]
+    assert [(r["name"], r["path"]) for r in repos] == [
+        ("workstationkit", "~/workstationkit"),
+        ("devxkit", "~/devxkit"),
+        ("obsigen", "~/proyectos/obsigen"),
+        ("sacra73", "~/proyectos/sacra73"),
+    ]
+
+
 def test_branch_and_upstream_are_full_local_refs() -> None:
     expected = {
         "workstationkit": "main",
         "devxkit": "main",
         "obsigen": "main",
+        "sacra73": "main",
     }
     repos = {r["name"]: r for r in _load()["repos"]}
     assert {n: r["branch"] for n, r in repos.items()} == expected

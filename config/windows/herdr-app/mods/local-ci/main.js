@@ -21,6 +21,7 @@ const MODES = [["full", "Full"], ["selective", "Selective"], ["composite", "Comp
 const STALE_S = 90;
 
 const whole = (s) => Math.round(s);
+const cachedAge = (d) => dur(Math.max(0, Date.now() / 1000 - (d?.generated_at ?? 0)));
 function dur(s) {
   if (s == null || !Number.isFinite(s)) return "—";
   const t = whole(s);
@@ -171,7 +172,7 @@ export default class LocalCi extends View {
     const extra = this.extra(w);
     const counts = run?.counts;
     const live = run && run.state === "live";
-    const label = stale ? "UNKNOWN" : w.label_status;
+    const label = stale ? "UNKNOWN" : this.data?.refreshing ? `${w.label_status} (cached)` : w.label_status;
     const meta = [];
     if (w.branch) meta.push(w.branch);
     if (w.issue) meta.push(`#${w.issue.number}`);
@@ -243,6 +244,8 @@ export default class LocalCi extends View {
         .child(this.iconButton("lci-refresh", "refresh.svg", t, "Refresh now", (cx) => this.poll(cx, true))))
       .when(stale && Boolean(d || this.error), (e) => e.child(div().px(12).py(4).text_size(10.5).text_color(t.ansi3)
         .child(this.error ? `Evidence unavailable (${this.error}). States are unknown.` : "Evidence is stale. States are unknown.")))
+      .when(!stale && Boolean(d?.refreshing), (e) => e.child(div().px(12).py(4).text_size(10.5).text_color(t.ansi3)
+        .child(`Cached snapshot from ${cachedAge(d)} ago; another refresh is in progress.`)))
       .child(v_flex().id("local-ci-list").flex_1().min_h(0).overflow_y_scrollbar().p(4).gap(2)
         .children(shown.map((w) => this.row(w, t, stale)))
         .when(!d && !this.error, (e) => e.child(div().p(8).text_color(t.dim).child("Reading local CI evidence…")))
@@ -312,8 +315,8 @@ export default class LocalCi extends View {
     const run = stale ? null : this.headlineRun(w), extra = this.extra(w);
     const body = [];
     body.push(h_flex().gap(8).items_center().child(this.dot(status, t))
-      .child(div().font_semibold().text_color(s.color).child(stale ? "UNKNOWN" : w.label_status))
-      .child(div().text_size(11).text_color(t.dim).child(stale ? "evidence unavailable or stale" : w.unavailable ? `evidence unavailable (${w.unavailable})` : "")));
+      .child(div().font_semibold().text_color(s.color).child(stale ? "UNKNOWN" : d?.refreshing ? `${w.label_status} (cached)` : w.label_status))
+      .child(div().text_size(11).text_color(t.dim).child(stale ? "evidence unavailable or stale" : w.unavailable ? `evidence unavailable (${w.unavailable})` : d?.refreshing ? `cached snapshot from ${cachedAge(d)} ago` : "")));
     body.push(this.section("IDENTITY", t));
     body.push(this.kv("Worktree", w.id, t));
     body.push(this.kv("Project / branch", `${w.project} · ${w.branch ?? "detached"}`, t));

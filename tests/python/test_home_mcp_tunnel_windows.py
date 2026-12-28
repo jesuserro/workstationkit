@@ -26,7 +26,7 @@ def test_windows_artifact_and_shared_npm_lock_agree():
     assert re.fullmatch(r"[a-f0-9]{40}", windows["gitSha"])
     assert re.fullmatch(r"[a-f0-9]{64}", windows["sha256"])
     assert windows["sha256"] != client["sha256"]
-    assert windows["healthListenAddr"] == "127.0.0.1:49188"
+    assert windows["healthListenAddr"] == "127.0.0.1:19188"
     assert windows["healthListenAddr"] != shared["healthListenAddr"]
     assert package["dependencies"][commander["package"]] == commander["version"]
     entry = lock["packages"][f"node_modules/{commander['package']}"]

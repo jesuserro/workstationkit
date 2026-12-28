@@ -27,16 +27,36 @@ not an activation candidate. Neither command activates Home Manager.
 
 ## Agent CLI ownership and status
 
-Codex, OpenCode, uv, Ruff, and ty are installed exactly once by Home Manager
-from the locked `nixpkgs-unstable` package set (`pkgsLatest`). The current lock
-evaluates them as Codex 0.146.0, OpenCode 1.19.0, uv 0.13.0, Ruff 0.16.10,
-and ty 0.0.86. Both the home and office profiles consume this same package set,
-so both resolve ty 0.0.86. Cursor Agent is deliberately not a Nix
+Codex and OpenCode are installed exactly once by Home Manager from the locked
+`nixpkgs-unstable` package set (`pkgsLatest`). uv, Ruff, and ty are installed
+exactly once from the official Astral release binaries pinned with SHA-256 in
+`nix/pkgs/astral-binaries.nix`, which is the version source of truth. Both the
+home and office profiles consume the same owners. Cursor Agent is deliberately not a Nix
 package: its existing external installation at `~/.local/bin/cursor-agent`
 remains the single owner because it is not available in the locked unstable
 package set. Home Manager publishes the opt-in `wsk-cursor-agent` launcher.
 Follow the [Cursor identity drill](runbooks/herdr-native-agents.md#cursor-launch-identity-drill)
 before using Cursor for assignments.
+
+### Projects that pin an exact older uv
+
+A project may pin uv exactly (for example `[tool.uv] required-version =
+"==0.13.13"` plus the same version in its hosted workflow). After a global uv
+bump, a bare `uv` in that project fails with `Required uv version ... does not
+match`. Do not edit the project and do not add a multi-version router. Scope the
+old version to the one command with uv's native mechanism:
+
+```bash
+uvx --from 'uv==0.13.13' uv lock --check
+uvx --from 'uv==0.13.13' uv run --locked <command>
+```
+
+`uvx` fetches that exact uv from PyPI into the uv cache; it does not change the
+global profile. If you need an offline or Nix-pinned fallback, put the previous
+Home Manager generation's `home-path/bin` in front of `PATH` for that whole
+command only (`PATH="<old-generation>/home-path/bin:$PATH" uv …`). Before
+activating a uv bump, run a read-only `uv lock --check` in each project that
+pins uv exactly, and tell the maintainer which ones the bump breaks.
 
 The status inventory invokes CLI version commands. Until Cursor foreground
 identity is verified by the drill, use `wsk-cursor-agent --check` for Cursor

@@ -34,7 +34,8 @@
       taplo
       nixfmt
       (python3.withPackages (ps: [ ps.pyyaml ]))
-      ripgrep
+      # ripgrep 16 from the already-locked unstable input; stable 26.05 ships 15.1.
+      pkgsLatest.ripgrep
       shellcheck
       shfmt
       sops
@@ -47,7 +48,8 @@
       astralPackages.ty
       yamllint
       zsh
-      pkgs."osv-scanner"
+      # Priority security scanner: official pinned release binary (nixpkgs locks lag).
+      (pkgs.callPackage ../pkgs/osv-scanner.nix { })
     ];
   };
 
