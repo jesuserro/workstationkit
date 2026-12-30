@@ -66,14 +66,16 @@ discovery. Verify a read-only call before relying on a server for the task.
   `cursor-agent mcp list-tools context7`. Both configured routes returned
   tools with writable offline caches. Check GitNexus separately with
   `cursor-agent mcp list-tools gitnexus`.
-- **OpenCode 2.4.1** — Run `opencode mcp list --standalone` in an isolated
+- **OpenCode 2.6.7** — Run `opencode mcp list --standalone` in an isolated
   test project. In a fresh profile, `opencode mcp add` wrote the same
-  `mcp.servers` structure as WorkstationKit. `opencode debug config` read
-  it, but the standalone list reported no servers and `GET /api/mcp`
-  returned an empty list. A flat `mcp` map also yielded no servers.
-  Until discovery works, use the [GitNexus CLI](#shared-agent-access-v1072),
-  `rg` for source references and local dependency documentation in the shell.
-  Retest the native layout on a future version before changing the generator.
+  `mcp.servers` structure as WorkstationKit. `opencode debug config --standalone`
+  read it, but the standalone list reported `No MCP servers configured` and
+  `GET /api/mcp` returned an empty list. The same discovery discrepancy was
+  first recorded on OpenCode 2.4.1; a flat `mcp` map also yielded no servers
+  on that earlier version. Until discovery works, use the
+  [GitNexus CLI](#shared-agent-access-v1072), `rg` for source references and
+  local dependency documentation in the shell. Retest the native layout on a
+  future version before changing the generator.
   See [OpenCode MCP servers](https://opencode.ai/docs/mcp-servers/).
 
 ### Claude Code local opt-in
