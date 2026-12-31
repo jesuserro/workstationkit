@@ -281,77 +281,112 @@ TTY, or edit global hooks to force one. Use the fallback provider for tasks
 that need a native status, and keep #16 open until Cursor or Core provides a
 supported report path.
 
-Dot has no supported remote wake trigger for completion of a private worker
-without a PR. Use a local bounded receipt wait while the director is active and
-a scheduled check as backup. GitHub PR/CI notifications remain push-based.
-Do not promise a true Dot remote wake for a private worker.
+Dot has no direct webhook for completion of a private worker. While the
+director is attached, wait on the exact attempt with
+`devxkit event wait-receipt`. After the atomic owner-only receipt and a
+successful native ledger pass, an optional authorized rendezvous can post one
+opaque comment on a private merged PR with `devxkit event wake-private`. That
+comment is a wake hint only: it carries no result, receipt contents or CI
+evidence. Keep a scheduled fallback. Follow
+[DXK private worker wake](https://github.com/jesuserro/devxkit/blob/main/docs/events.md#private-worker-wake).
+Keep private repository names, PR numbers, actor IDs and tokens out of this
+runbook. Product-PR and CI notifications remain a separate GitHub path.
 
 ## Opt-in ACP observation route
 
-This opt-in route records Cursor ACP session evidence. It is not native Herdr
-OSC 7501 status. Keep #16 open. Never fake a native status from ACP process,
-session or receipt records.
+This opt-in personal route records Cursor ACP session evidence. It is not
+native Herdr OSC 7501 status. Keep [herdr-core#42](https://github.com/herdrdev/herdr-core/issues/42)
+and WSK #16 open. Do not fake OSC, force hooks, or treat ACP, process,
+session or receipt records as native Agents status. WorkstationKit owns this
+personal workflow. DevXKit portable commands stay unchanged.
 
-Use the installed `acpx` 0.19.4 client and the WorkstationKit
-`wsk-cursor-agent` launcher in the assigned trusted isolated worktree, with
-the existing vendor login. `--auth-policy skip` uses that existing login
-only; it does not start a new login, PIN or API-key flow. Permission mode is
-an operator choice for the launch, not a global config change. The
-2026-12-25 dogfood used `--approve-all` after explicit authorization.
+Launch with `devxkit herdr native-launch` in the existing Capacity space and
+the exact managed worktree. Use the explicit human tab name
+`Cursor ACP · <task>`. Verify placement separately from native status.
+Core 0.1.23 has no `hc report`. A live vendor `node`/`index.js` process in
+the exact cwd, including a sampled PID and start time, does not prove native
+status. A Core record with `reported=false` and `status=null`, or a native
+panel of unknown, stays unknown.
+
+Use installed `acpx` 0.19.4 and `wsk-cursor-agent` in that worktree with the
+existing vendor login. Cursor Auto is model `default[]`. `--auth-policy skip`
+uses that login only; it does not start a new login, PIN or API-key flow.
+Use only permissions approved for that launch. The 2026-12-25 dogfood used
+`--approve-all` after explicit authorization. Point `--mcp-config` at a
+private JSON file whose `mcpServers` value is an empty array
+(`{"mcpServers":[]}`). An empty object fails validation. This route does not
+change authentication, hooks or global installs.
+
+For the visible tab, prompt with `--format text`. That stream shows the
+readable reply and a `[done]` line with `end_turn`. Keep `--format json` for
+machine diagnostics, private status, receipts and ledger gates. The user sees
+the clean terminal; machine history stays private. Do not copy raw session
+contents into Git or shared reports.
+
+Do not infer the provider from acpx text. The default textual label can still
+say `codex` when `--agent` is overridden. Confirm `agentCommand` from JSON
+status.
+
+After the turn, close the session, then export. Export before close fails
+while the queue owner is locked. Inspect the export return code and confirm
+the archive mode is `600`.
 
 ```bash
 ASSIGNED_WORKTREE="/path/to/assigned-worktree"
 EMPTY_MCP_CONFIG="/path/to/empty-mcp.json"
 SESSION_NAME="assigned-session"
 TASK_FILE="/path/to/task.md"
+ARCHIVE="/path/to/owner-only/archive.json"
 
-ACPX=(
+# Launch first with native-launch: exact worktree, Capacity space,
+# tab name "Cursor ACP · <task>". Add permission flags only when that
+# launch is explicitly authorized.
+
+ACPX_TEXT=(
   acpx
   --agent "wsk-cursor-agent acp --trust"
   --cwd "$ASSIGNED_WORKTREE"
-  --format json
+  --format text
   --auth-policy skip
-  --approve-all
   --model "default[]"
   --mcp-config "$EMPTY_MCP_CONFIG"
 )
 
-"${ACPX[@]}" sessions new --name "$SESSION_NAME"
-"${ACPX[@]}" status --session "$SESSION_NAME"
-"${ACPX[@]}" prompt -s "$SESSION_NAME" -f "$TASK_FILE"
-"${ACPX[@]}" sessions close "$SESSION_NAME"
+"${ACPX_TEXT[@]}" sessions new --name "$SESSION_NAME"
+"${ACPX_TEXT[@]}" prompt -s "$SESSION_NAME" -f "$TASK_FILE"
+"${ACPX_TEXT[@]}" sessions close "$SESSION_NAME"
+
+acpx --format json \
+  --agent "wsk-cursor-agent acp --trust" \
+  --cwd "$ASSIGNED_WORKTREE" \
+  --auth-policy skip \
+  --model "default[]" \
+  --mcp-config "$EMPTY_MCP_CONFIG" \
+  sessions export "$SESSION_NAME" --output "$ARCHIVE"
+# Inspect the export exit code, then confirm mode 600.
 ```
 
-`$EMPTY_MCP_CONFIG` is a private JSON file with an explicit empty
-`mcpServers` array. That empty array means the ACP client delegates no MCP
-servers. It does not guarantee that the agent has no native globally
-configured MCP servers. This route does not change authentication, hooks or
-global installs.
+The empty `mcpServers` array means the ACP client delegates no MCP servers.
+It does not guarantee that the agent has no native globally configured MCP
+servers.
 
-Observed protocol and client facts from the 2026-12-25 Cursor Auto ACP
-dogfood:
+Observed on 2026-12-31 with acpx 0.19.4 and Cursor Auto `default[]`: native
+`devxkit herdr native-launch` used the exact managed worktree and Capacity
+space, and the human tab name `Cursor ACP · <task>`. A native `--format text`
+prompt showed the readable reply and `[done]` `end_turn`. After close, a
+`--format json` `sessions export` wrote an owner-only archive (mode `600`)
+with the exact agent command and turn `stopReason`. Keep private JSON status
+and the atomic receipt with the exact ledger and gates.
 
-- Raw `initialize` and `session/new` used protocol version 1, advertised
-  image prompt capability, and reported `currentModelId` `default[]` with
-  the model name Auto.
-- The literal model id `default[]` is required only when `--model` is set
-  explicitly. Omitting `--model` also returned `default[]`. `--model auto`
-  and `--model default` were rejected.
-- `--auth-policy fail` demanded `cursor_login`. `--auth-policy skip` allowed
-  the already logged-in native agent to create a session without a PIN or
-  API-key prompt.
-- Idle `status` and session metadata confirm the actual `agentCommand`.
-  `acpx` textual output can still print the default agent label `codex` when
-  `--agent` is overridden. That label is not provider identity.
+Observed protocol facts from the 2026-12-25 Cursor Auto ACP dogfood, still
+distinct from native Herdr state:
 
-Director-confirmed ACP evidence from that dogfood, distinct from native
-Herdr state:
-
-- session `status` was `alive` during the worker turn;
-- the prompt stream contained structured tool-call updates;
-- the prompt result `stopReason` was `end_turn` and the HEC process exited
-  `0`;
-- a valid atomic owner-only ready receipt was written.
+- Raw `initialize` and `session/new` used protocol version 1 and reported
+  `currentModelId` `default[]` with the model name Auto.
+- `--model auto` and `--model default` were rejected. Omitting `--model`
+  also returned `default[]`.
+- `--auth-policy fail` demanded `cursor_login`. `--auth-policy skip` used
+  the existing login.
 
 Those ACP records remain local session evidence. They do not become native
 Herdr Agents rows. Core 0.1.23 can still report `reported=false` and
