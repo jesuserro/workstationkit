@@ -306,7 +306,9 @@ the exact managed worktree. Use the explicit human tab name
 Core 0.1.23 has no `hc report`. A live vendor `node`/`index.js` process in
 the exact cwd, including a sampled PID and start time, does not prove native
 status. A Core record with `reported=false` and `status=null`, or a native
-panel of unknown, stays unknown.
+panel of unknown, stays unknown. The real Cursor process can also deny
+access to its /proc exe and cwd links after startup; do not bypass that
+restriction or infer an active agent from the wrapper process alone.
 
 Use installed `acpx` 0.19.4 and `wsk-cursor-agent` in that worktree with the
 existing vendor login. Cursor Auto is model `default[]`. `--auth-policy skip`
@@ -324,8 +326,12 @@ the clean terminal; machine history stays private. Do not copy raw session
 contents into Git or shared reports.
 
 Do not infer the provider from acpx text. The default textual label can still
-say `codex` when `--agent` is overridden. Confirm `agentCommand` from JSON
-status.
+say `codex` when `--agent` is overridden. Confirm `agentCommand` privately with
+`acpx --format json … sessions show <name>` (the full response can contain
+private history; retain only the needed metadata). The JSON `status` command
+reports the model and queue state. Empty `request_token_usage` and
+`cumulative_token_usage` are unknown, not zero consumption; use the existing
+quota-axi snapshot for subscription windows.
 
 After the turn, close the session, then export. Export before close fails
 while the queue owner is locked. Inspect the export return code and confirm
@@ -375,8 +381,10 @@ Observed on 2026-12-31 with acpx 0.19.4 and Cursor Auto `default[]`: native
 space, and the human tab name `Cursor ACP · <task>`. A native `--format text`
 prompt showed the readable reply and `[done]` `end_turn`. After close, a
 `--format json` `sessions export` wrote an owner-only archive (mode `600`)
-with the exact agent command and turn `stopReason`. Keep private JSON status
-and the atomic receipt with the exact ledger and gates.
+with the exact agent command and turn `stopReason`. A full docs task also
+completed in text mode, despite optional `cursor/update_todos` method-not-found
+warnings. Such warnings are not evidence of failure or success by themselves.
+Keep private JSON status and the atomic receipt with the exact ledger and gates.
 
 Observed protocol facts from the 2026-12-25 Cursor Auto ACP dogfood, still
 distinct from native Herdr state:
