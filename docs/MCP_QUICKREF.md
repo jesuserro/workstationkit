@@ -53,6 +53,11 @@ Home Manager installs launchers in `~/.local/bin`. Python MCPs run through `mcp-
 Read-only remote server; each client owns its OAuth login. Commands, readiness and the
 unchanged PostgreSQL MCP: [NEON.md](NEON.md).
 
+## X radar (opt-in)
+
+On-demand, read-only X lookups from a separate Cursor workspace, outside the
+global manifest: [X_RADAR.md](X_RADAR.md).
+
 ## GitNexus + Serena
 
 GitNexus provides repository structure, execution flows, and blast radius. Serena provides semantic editing/navigation where configured. Use GitNexus to determine what is defined and referenced before selecting the narrower tool.
