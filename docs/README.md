@@ -16,6 +16,7 @@
 - [Azure tooling](runbooks/azure-tooling.md)
 - [Operations](OPERATIONS_CHEATSHEET.md)
 - [Neon CLI and MCP](NEON.md)
+- [X radar (opt-in)](X_RADAR.md)
 - [Profiles](PROFILES.md)
 - [Updating](UPDATE.md)
 - [Testing](TESTING.md)
